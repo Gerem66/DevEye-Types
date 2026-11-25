@@ -24,9 +24,13 @@ as `package.json` exports them:
 - **`@deveye/types/crypto`**: the cryptography a device runs so that the
   server keeps only what it cannot read: the keys a password gives, the sealed
   cell (`S1.<key id>.<payload>`), the wrapped key (`K1.<payload>`), over a
-  provider interface (AES-256-GCM, HKDF and HMAC-SHA256, SHA-256, X25519)
-  backed by WebCrypto. `selfTest` runs its known answers wherever the code is
-  about to be used. No DOM and no Node API.
+  provider interface (AES-256-GCM, HKDF and HMAC-SHA256, SHA-256, X25519).
+  `pickProvider` answers with WebCrypto wherever the page may use it, and with
+  **`@deveye/types/crypto/pure`** (the same primitives in pure JavaScript,
+  imported on demand) on a page served over plain http, where browsers
+  withhold `crypto.subtle`: same bytes, but keys a script can read. `selfTest`
+  runs the known answers wherever the code is about to be used. No DOM and no
+  Node API.
 
 The typed portrait of `deveye-sdk-client`, the runtime barrel the app provides
 to modules, is published here too (`src/sdk/client-ambient.d.ts`); DevEye's CI

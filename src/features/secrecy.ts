@@ -13,13 +13,25 @@ export const secrecyStatus = {
     output: z.object({ status: secrecyStatusSchema })
 };
 
+/** A session key: 32 bytes, base64url. */
+const sessionKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 /**
- * Unlock the DEK for this session by supplying the account password. Required
- * before reading/writing encrypted data while the feature is enabled.
+ * Unlock the DEK for this session. Required before reading/writing encrypted
+ * data while the feature is enabled.
+ *
+ * The device sends the session key it derived from the password, per
+ * `status.kdf`: the password itself does not travel. `{ password }` is taken
+ * only from an account whose `status.kdf.scheme` is still `legacy`, once: the
+ * server then re-wraps under the session scheme. Either form on an account of
+ * the other scheme is refused with `conflict`: re-read the status and retry.
  */
 export const secrecyUnlock = {
     command: 'secrecy.unlock' as const,
-    input: z.object({ password: existingPassword }),
+    input: z.union([
+        z.strictObject({ sessionKey }),
+        z.strictObject({ password: existingPassword })
+    ]),
     output: z.object({ status: secrecyStatusSchema })
 };
 

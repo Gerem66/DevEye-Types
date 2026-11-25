@@ -674,11 +674,13 @@ export type {
 } from './domain/user';
 export {
     SECRECY_STATE_EVENT,
+    secrecyKdfSchema,
     secrecyStatePushSchema,
     secrecyStatusSchema,
     secrecyWrapModeSchema
 } from './domain/secrecy';
 export type {
+    SecrecyKdf,
     SecrecyStatePush,
     SecrecyStatus,
     SecrecyWrapMode,

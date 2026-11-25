@@ -6,12 +6,35 @@ import { z } from 'zod';
  * Uses envelope encryption: every user owns a random per-user Data Encryption
  * Key (DEK) that encrypts all their feature data. The DEK is stored *wrapped*:
  *  - mode `server`   → wrapped by the server key (feature disabled).
- *  - mode `password` → wrapped by a key derived from the user's password
- *    (Argon2id) — the server cannot read the data without the live password.
+ *  - mode `password` → wrapped by the session key, which the user's device
+ *    derives from the password (Argon2id, then HKDF): the server cannot read
+ *    the data until a device hands that key over for the session.
  *
  * Toggling the feature or changing the password only re-wraps the DEK; the
  * encrypted content is never rewritten.
  */
+
+/**
+ * How an account's session key is derived, as its own device needs to know it.
+ * `session`: the device runs Argon2id over the password with this salt and
+ * these costs, then HKDF, and unlocks with the result; the password stays on
+ * the device. `legacy`: the wrap dates from before that, and only the server
+ * can derive its key: the unlock sends the password once more, and the server
+ * re-wraps under the session scheme while it holds it.
+ */
+export const secrecyKdfSchema = z.discriminatedUnion('scheme', [
+    z.object({ scheme: z.literal('legacy') }),
+    z.object({
+        scheme: z.literal('session'),
+        /** The Argon2id salt, base64url. Not a secret. */
+        salt: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+        memoryKiB: z.number().int().positive(),
+        iterations: z.number().int().positive(),
+        parallelism: z.number().int().positive()
+    })
+]);
+export type SecrecyKdf = z.infer<typeof secrecyKdfSchema>;
+
 export const secrecyStatusSchema = z.object({
     /** True when the DEK is wrapped by the user's password (feature ON). */
     enabled: z.boolean(),
@@ -19,6 +42,8 @@ export const secrecyStatusSchema = z.object({
     unlocked: z.boolean(),
     /** True when a recovery code can also unwrap the DEK (safety net). */
     recoveryEnabled: z.boolean(),
+    /** What a device needs to derive the key that unlocks. `null` while the feature is off. */
+    kdf: secrecyKdfSchema.nullable(),
     /**
      * How long (in seconds) the password stays validated after being entered:
      * within this sliding window encrypted actions don't re-prompt. `0` means the

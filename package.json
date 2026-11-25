@@ -25,6 +25,10 @@
       "types": "./src/sdk/testing.ts",
       "default": "./src/sdk/testing.ts"
     },
+    "./crypto": {
+      "types": "./src/crypto/index.ts",
+      "default": "./src/crypto/index.ts"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -233,13 +233,15 @@ export function testDevice(over: Partial<SdkDevice> & { id: string }): SdkDevice
 
 function recordingDevices(
     devices: readonly SdkDevice[],
-    refuseExtras: boolean | readonly string[] = false
+    refuseExtras: boolean | readonly string[] = false,
+    readOnly: boolean | readonly string[] = false
 ): DevEyeFacade['devices'] {
-    const refused = (id: string): boolean =>
-        refuseExtras === true || (Array.isArray(refuseExtras) && refuseExtras.includes(id));
+    const among = (set: boolean | readonly string[], id: string): boolean =>
+        set === true || (Array.isArray(set) && set.includes(id));
     return {
         authorize: (id, options) =>
-            refused(id) && (options?.extras?.length ?? 0) > 0
+            (among(refuseExtras, id) && (options?.extras?.length ?? 0) > 0) ||
+            (among(readOnly, id) && options?.level === 'write')
                 ? Promise.reject(
                       new FeatureError(
                           'forbidden',
@@ -548,6 +550,11 @@ export interface TestContextOverrides<Repo> {
      * on every device (`true`) or on these ones. Default false.
      */
     refuseDeviceExtras?: boolean | readonly string[];
+    /**
+     * `deveye.devices.authorize` refuses `level: 'write'`: the caller only
+     * reads every device (`true`) or these ones. Default false.
+     */
+    readOnlyDevices?: boolean | readonly string[];
     /** What `deveye.agents.dockerRun` resolves. Default success. */
     dockerRun?: DevEyeFacade['agents']['dockerRun'];
     /** What `deveye.agents.dockerInventory` resolves. Default null (no answer). */
@@ -625,7 +632,11 @@ export function createTestContext<Repo = undefined>(
                 ])
         },
         workspaces: { list: () => Promise.resolve(overrides.workspaces ?? []) },
-        devices: recordingDevices(overrides.devices ?? [], overrides.refuseDeviceExtras ?? false),
+        devices: recordingDevices(
+            overrides.devices ?? [],
+            overrides.refuseDeviceExtras ?? false,
+            overrides.readOnlyDevices ?? false
+        ),
         telemetry: recordingTelemetry(recorded, overrides.snapshots ?? []),
         agents: recordingAgents(recorded, overrides),
         accounts: {

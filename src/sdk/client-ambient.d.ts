@@ -63,7 +63,10 @@ declare module 'deveye-sdk-client' {
     export const TextInput: ComponentType<
         InputHTMLAttributes<HTMLInputElement> & {
             enableShowHideButton?: boolean;
+            /** Turns the field red and reads under it: write a sentence. */
             error?: string;
+            /** The red border alone, for a screen that renders the message itself. */
+            invalid?: boolean;
             /**
              * Shows a clear button inside the field while it holds a value. On a date or time
              * field it shows on touch screens only: desktop browsers draw their own.

@@ -9,6 +9,7 @@ import { logsCommands } from './logs';
 import { notifyCommands } from './notify';
 import { remoteCommands } from './remote';
 import { sharingCommands } from './sharing';
+import { clientKeysCommands } from './clientKeys';
 import { secrecyCommands } from './secrecy';
 import { loginChecksCommands } from './loginChecks';
 import { stepUpCommands } from './stepUp';
@@ -37,6 +38,7 @@ export const featureCommands = [
     ...taskCommands,
     ...loginChecksCommands,
     ...secrecyCommands,
+    ...clientKeysCommands,
     ...logsCommands,
     ...feedbackCommands,
     ...homeCommands,

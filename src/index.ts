@@ -674,12 +674,35 @@ export type {
 } from './domain/user';
 export {
     SECRECY_STATE_EVENT,
+    kdfSaltSchema,
+    recoveryMaterialSchema,
     secrecyKdfSchema,
     secrecyStatePushSchema,
     secrecyStatusSchema,
-    secrecyWrapModeSchema
+    secrecyWrapModeSchema,
+    sessionKeySchema
 } from './domain/secrecy';
+export {
+    clientKeyIdSchema,
+    clientKeySchema,
+    clientKeyStateSchema,
+    heldKeySchema,
+    recoveryCopySchema,
+    restoredKeySchema,
+    rewrappedKeySchema,
+    surrenderedKeySchema,
+    workspaceClientKeySchema,
+    wrappedKeySchema
+} from './domain/clientKeys';
+export type { ClientKey, WorkspaceClientKey } from './domain/clientKeys';
+export {
+    clientKeysCommands,
+    clientKeysCreate,
+    clientKeysMine,
+    clientKeysWorkspace
+} from './features/clientKeys';
 export type {
+    RecoveryMaterial,
     SecrecyKdf,
     SecrecyStatePush,
     SecrecyStatus,
@@ -1201,7 +1224,6 @@ export {
     secrecyEnable,
     secrecyHold,
     secrecyLock,
-    secrecyRecover,
     secrecyRegenerateRecovery,
     secrecySetReauth,
     secrecyStatus,

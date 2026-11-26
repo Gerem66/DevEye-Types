@@ -7,6 +7,7 @@
  * `@deveye/types/crypto/pure`: `pickProvider` imports it on demand, and a
  * static export would put it in every bundle.
  */
+export * from './account';
 export * from './bytes';
 export * from './derive';
 export * from './provider';

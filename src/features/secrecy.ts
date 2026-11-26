@@ -1,10 +1,19 @@
 import { z } from 'zod';
-import { secrecyStatusSchema } from '../domain/secrecy';
-import { passwordSchema } from '../http/auth';
+import {
+    clientKeyIdSchema,
+    recoveryCopySchema,
+    surrenderedKeySchema,
+    wrappedKeySchema
+} from '../domain/clientKeys';
+import {
+    kdfSaltSchema,
+    recoveryMaterialSchema,
+    secrecyStatusSchema,
+    sessionKeySchema
+} from '../domain/secrecy';
 
 /** A password being verified: whatever the account already has. Bounded so Argon2 never eats a megabyte. */
 const existingPassword = z.string().min(1).max(512);
-const newPassword = passwordSchema;
 
 /** Current state of password-based encryption for the caller. */
 export const secrecyStatus = {
@@ -12,9 +21,6 @@ export const secrecyStatus = {
     input: z.object({}),
     output: z.object({ status: secrecyStatusSchema })
 };
-
-/** A session key: 32 bytes, base64url. */
-const sessionKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 /**
  * Unlock the DEK for this session. Required before reading/writing encrypted
@@ -29,34 +35,51 @@ const sessionKey = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const secrecyUnlock = {
     command: 'secrecy.unlock' as const,
     input: z.union([
-        z.strictObject({ sessionKey }),
+        z.strictObject({ sessionKey: sessionKeySchema }),
         z.strictObject({ password: existingPassword })
     ]),
     output: z.object({ status: secrecyStatusSchema })
 };
 
 /**
- * Enable password-based encryption: re-wrap the DEK with a password-derived
- * key. When `recovery` is true a one-time recovery code is generated and
- * returned exactly once (it also wraps the DEK as a safety net).
+ * Enable password-based encryption: the DEK is re-wrapped under the session
+ * key of `password` stretched with `kdfSalt`, the salt the device drew.
+ *
+ * The device draws a client key at the same time, under the key that same
+ * salt gives it: the server cannot open it. The key it held until then starts
+ * retiring. `kid` must be the next one (`conflict` otherwise).
+ *
+ * `recovery`: the device drew a recovery code, shows it once, and hands only
+ * what the server needs of it; `clientKey.recoveryWrapped` then comes with it.
  */
 export const secrecyEnable = {
     command: 'secrecy.enable' as const,
     input: z.object({
         password: existingPassword,
-        recovery: z.boolean()
+        kdfSalt: kdfSaltSchema,
+        clientKey: z.object({
+            kid: clientKeyIdSchema,
+            wrapped: wrappedKeySchema,
+            recoveryWrapped: wrappedKeySchema.optional()
+        }),
+        recovery: recoveryMaterialSchema.optional()
     }),
-    output: z.object({
-        status: secrecyStatusSchema,
-        /** Present only when `recovery` was requested. Shown once. */
-        recoveryCode: z.string().min(1).optional()
-    })
+    output: z.object({ status: secrecyStatusSchema })
 };
 
-/** Disable the feature: re-wrap the DEK with the server key. */
+/**
+ * Disable the feature: the DEK goes back under the server key, and so do the
+ * client keys. `sessionKey` proves the password, as for `secrecy.unlock`.
+ * `clientKeys` hands over every wrapped key of the account, which the server
+ * holds from then on (`conflict` when one is missing, or when the account is
+ * still `legacy`: unlock, re-read and retry). The recovery code is forgotten.
+ */
 export const secrecyDisable = {
     command: 'secrecy.disable' as const,
-    input: z.object({ password: existingPassword }),
+    input: z.object({
+        sessionKey: sessionKeySchema,
+        clientKeys: z.array(surrenderedKeySchema).max(64)
+    }),
     output: z.object({ status: secrecyStatusSchema })
 };
 
@@ -107,24 +130,20 @@ export const secrecyLock = {
 };
 
 /**
- * Recover access after a forgotten password using the recovery code, choosing
- * a new password to re-wrap the DEK with. The code that served is replaced: the
- * new one is returned exactly once. Every other session of the account closes.
+ * Replace the recovery code. `sessionKey` proves the password, as for
+ * `secrecy.unlock`. The device drew the new code; `clientKeys` carries the copy
+ * of every wrapped key under it (`conflict` when one is missing, or when the
+ * account is still `legacy`: unlock, re-read and retry). The previous code
+ * stops working at once.
  */
-export const secrecyRecover = {
-    command: 'secrecy.recover' as const,
-    input: z.object({
-        recoveryCode: z.string().min(1).max(64),
-        newPassword
-    }),
-    output: z.object({ status: secrecyStatusSchema, recoveryCode: z.string().min(1) })
-};
-
-/** Replace the recovery code (password required). The previous code stops working at once. */
 export const secrecyRegenerateRecovery = {
     command: 'secrecy.regenerateRecovery' as const,
-    input: z.object({ password: existingPassword }),
-    output: z.object({ status: secrecyStatusSchema, recoveryCode: z.string().min(1) })
+    input: z.object({
+        sessionKey: sessionKeySchema,
+        recovery: recoveryMaterialSchema,
+        clientKeys: z.array(recoveryCopySchema).max(64)
+    }),
+    output: z.object({ status: secrecyStatusSchema })
 };
 
 export const secrecyCommands = [
@@ -136,6 +155,5 @@ export const secrecyCommands = [
     secrecyHold,
     secrecyTouch,
     secrecyLock,
-    secrecyRecover,
     secrecyRegenerateRecovery
 ] as const;

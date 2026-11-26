@@ -35,6 +35,22 @@ export const secrecyKdfSchema = z.discriminatedUnion('scheme', [
 ]);
 export type SecrecyKdf = z.infer<typeof secrecyKdfSchema>;
 
+/** A session key: 32 bytes, base64url. What a device derives from a secret and hands the server. */
+export const sessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/** A salt a device drew for a secret about to be set: 16 bytes, base64url. */
+export const kdfSaltSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+
+/**
+ * A recovery code as the server needs it: the salt the device stretched it
+ * with, and the session key that came out. The code itself stays on the device.
+ */
+export const recoveryMaterialSchema = z.object({
+    salt: kdfSaltSchema,
+    sessionKey: sessionKeySchema
+});
+export type RecoveryMaterial = z.infer<typeof recoveryMaterialSchema>;
+
 export const secrecyStatusSchema = z.object({
     /** True when the DEK is wrapped by the user's password (feature ON). */
     enabled: z.boolean(),
@@ -44,6 +60,12 @@ export const secrecyStatusSchema = z.object({
     recoveryEnabled: z.boolean(),
     /** What a device needs to derive the key that unlocks. `null` while the feature is off. */
     kdf: secrecyKdfSchema.nullable(),
+    /**
+     * The same for the recovery code, `null` without one. `legacy`: the code
+     * was drawn by the server, before devices drew their own: only the server
+     * can stretch it, and no client key has a copy under it.
+     */
+    recovery: secrecyKdfSchema.nullable(),
     /**
      * How long (in seconds) the password stays validated after being entered:
      * within this sliding window encrypted actions don't re-prompt. `0` means the

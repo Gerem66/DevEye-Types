@@ -1,6 +1,13 @@
 import { z } from 'zod';
+import { recoveryCopySchema, restoredKeySchema, rewrappedKeySchema } from '../domain/clientKeys';
 import { homeLayoutSchema } from '../domain/home';
 import { remoteInstanceSchema } from '../domain/remoteInstance';
+import {
+    kdfSaltSchema,
+    recoveryMaterialSchema,
+    secrecyKdfSchema,
+    sessionKeySchema
+} from '../domain/secrecy';
 import { usernameSchema, userSchema } from '../domain/user';
 import { workspaceSchema } from '../domain/workspace';
 import { workspacePermissionsSchema } from '../domain/workspaceRole';
@@ -74,7 +81,14 @@ export const passwordSchema = z.string().min(8).max(512);
 
 export const changePasswordRequestSchema = z.object({
     currentPassword: z.string().min(1).max(512),
-    newPassword: passwordSchema
+    newPassword: passwordSchema,
+    /**
+     * For an account with password encryption on: the salt the device drew for
+     * the new password, and every wrapped client key under the key that salt
+     * gives it. A missing key is a `conflict`: re-read and retry.
+     */
+    kdfSalt: kdfSaltSchema.optional(),
+    clientKeys: z.array(rewrappedKeySchema).max(64).optional()
 });
 
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
@@ -258,7 +272,18 @@ export const passwordResetVerifyResponseSchema = z.object({
      * chosen at activation must come with the new password, or that data
      * would be lost.
      */
-    recoveryRequired: z.boolean()
+    recoveryRequired: z.boolean(),
+    /**
+     * How the device stretches that recovery code, and the client keys that
+     * have a copy under it, for it to re-wrap them under the new password.
+     * `legacy`: a code the server drew, which only it can stretch; the page
+     * sends the code itself, and no client key survives. `null` when none is
+     * required.
+     */
+    recovery: secrecyKdfSchema.nullable(),
+    /** The owner the wraps are bound to. */
+    userId: z.number().int().positive(),
+    clientKeys: z.array(recoveryCopySchema)
 });
 
 export type PasswordResetVerifyResponse = z.infer<typeof passwordResetVerifyResponseSchema>;
@@ -266,16 +291,23 @@ export type PasswordResetVerifyResponse = z.infer<typeof passwordResetVerifyResp
 export const passwordResetCompleteRequestSchema = z.object({
     token: z.string().min(1).max(128),
     password: passwordSchema,
-    /** Required when `recoveryRequired`, ignored otherwise. */
-    recoveryCode: z.string().max(64).optional()
+    /**
+     * When `recoveryRequired`: the proof of the recovery code. Its session key
+     * as the device derived it (`recovery.scheme === 'session'`), or the code
+     * itself for a `legacy` one.
+     */
+    recoverySessionKey: sessionKeySchema.optional(),
+    recoveryCode: z.string().max(64).optional(),
+    /** When `recoveryRequired`: the salt the device drew for the new password. */
+    kdfSalt: kdfSaltSchema.optional(),
+    /** The new recovery code the device drew to replace the one that just served. */
+    newRecovery: recoveryMaterialSchema.optional(),
+    /** Every client key that had a recovery copy, under the new password and the new code. */
+    clientKeys: z.array(restoredKeySchema).max(64).optional()
 });
 
 export type PasswordResetCompleteRequest = z.infer<typeof passwordResetCompleteRequestSchema>;
 
-export const passwordResetCompleteResponseSchema = z.object({
-    username: z.string(),
-    /** The recovery code that replaces the one just used, shown once. `null` when none was needed. */
-    recoveryCode: z.string().nullable()
-});
+export const passwordResetCompleteResponseSchema = z.object({ username: z.string() });
 
 export type PasswordResetCompleteResponse = z.infer<typeof passwordResetCompleteResponseSchema>;

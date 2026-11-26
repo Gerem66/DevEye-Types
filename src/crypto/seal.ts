@@ -140,21 +140,38 @@ export async function unwrapKey(
 }
 
 /**
+ * The bytes of a wrapped key, for the one case where a key must leave its
+ * wrapping: handing it to someone else. The caller wipes them. To use a key,
+ * {@link unwrapKey} instead.
+ */
+export async function unwrapKeyBytes(
+    provider: CryptoProvider,
+    kek: AesKey,
+    blob: string,
+    context: string
+): Promise<Bytes> {
+    const { iv, body } = wrappedPayload(blob);
+    const raw = await provider.aesGcmDecrypt(kek, iv, body, wrappedAad(context));
+    assertLength(raw, AES_KEY_BYTES, 'A wrapped key');
+    return raw;
+}
+
+/**
  * Moves a wrapped key under another one (a password change, a recovery code)
- * without changing the key itself. Its bytes pass through this function's
- * memory, and nowhere else.
+ * without changing the key itself, and to another slot when `toContext` says
+ * so. Its bytes pass through this function's memory, and nowhere else.
  */
 export async function rewrapKey(
     provider: CryptoProvider,
     from: AesKey,
     to: AesKey,
     blob: string,
-    context: string
+    context: string,
+    toContext: string = context
 ): Promise<string> {
-    const { iv, body } = wrappedPayload(blob);
-    const raw = await provider.aesGcmDecrypt(from, iv, body, wrappedAad(context));
+    const raw = await unwrapKeyBytes(provider, from, blob, context);
     try {
-        return await wrapKey(provider, to, raw, context);
+        return await wrapKey(provider, to, raw, toContext);
     } finally {
         raw.fill(0);
     }

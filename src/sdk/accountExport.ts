@@ -3,9 +3,11 @@ import type { SdkCipher, SdkLogger, SdkQueryable, SdkServerKeys } from './server
 /**
  * The holder's data export (GDPR portability): a zip streamed to their browser,
  * never stored. Everything in it is PLAINTEXT, session tier included: the holder
- * typed their password for it. What never goes in: what opens a service or
- * protects the account (tokens, API keys, integration passwords, secret URLs,
- * hashes, key material).
+ * typed their password for it. What the server cannot open (the browser tier of
+ * an account under password encryption) goes to a companion file the holder's
+ * browser writes itself. What never goes in: what opens a service or protects
+ * the account (tokens, API keys, integration passwords, secret URLs, hashes,
+ * key material).
  *
  * The host exports your `FeatureStore` itself, minus `store.omit`, and every
  * table you declare as an {@link SdkExportTable}. Your hooks write the rest:
@@ -47,7 +49,9 @@ export interface SdkExportTable {
     /**
      * Encrypted columns, opened whatever their tier. One ending in `_enc` is
      * written without the suffix (`query_enc` as `query`), unless the row
-     * already has a column of that name.
+     * already has a column of that name. A cell of the browser tier
+     * (`FeatureServer.clientTier`) the server holds no key for is left empty:
+     * the holder's browser writes it to the companion file.
      */
     sealed?: readonly string[];
     /** Columns (sealed or not) holding JSON: written as values, not strings. */
@@ -195,15 +199,15 @@ function isoOf(value: unknown, unit: 's' | 'ms'): unknown {
  * page size follows the bytes read, so a table of large cells never loads
  * whole. Omitted columns never leave this function; sealed ones are opened by
  * `open`, a `null` there meaning no key opens the cell (`onUnreadable` counts
- * it).
+ * it, and is told which).
  */
 export async function* exportTableRows(
     q: SdkQueryable,
     table: string,
     spec: SdkExportTable,
     scopeId: number,
-    open: (blob: string) => Promise<string | null>,
-    onUnreadable: () => void = () => undefined
+    open: (blob: string, column: string) => Promise<string | null>,
+    onUnreadable: (blob: string, column: string) => void = () => undefined
 ): AsyncGenerator<Record<string, unknown>> {
     const omitted = new Set(spec.omit ?? []);
     const sealed = new Set(spec.sealed ?? []);
@@ -226,8 +230,8 @@ export async function* exportTableRows(
                 if (omitted.has(column)) continue;
                 let value: unknown = raw;
                 if (sealed.has(column) && typeof raw === 'string' && raw !== '') {
-                    value = await open(raw);
-                    if (value === null) onUnreadable();
+                    value = await open(raw, column);
+                    if (value === null) onUnreadable(raw, column);
                 }
                 if (json.has(column) && typeof value === 'string') {
                     try {

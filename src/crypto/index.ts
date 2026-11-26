@@ -9,6 +9,7 @@
  */
 export * from './account';
 export * from './bytes';
+export * from './cells';
 export * from './derive';
 export * from './provider';
 export * from './seal';

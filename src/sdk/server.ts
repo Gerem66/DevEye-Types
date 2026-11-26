@@ -1,6 +1,8 @@
 import type { Duplex } from 'node:stream';
 import type { FeatureAccountExport } from './accountExport';
 import type { FeatureSealedColumn } from './sealed';
+import type { FeatureClientTier, SdkClientTier } from './clientTier';
+import type { CellCipher } from '../crypto/cells';
 import type { FeatureIsolation } from './isolation';
 import type { ItemTree, ItemTreeRows } from './copy';
 import type { z, ZodType } from 'zod';
@@ -1411,6 +1413,8 @@ export interface SdkFeatureContext<Repo = unknown> {
     store: FeatureStore;
     /** Cipher for your own tables. Default `'server'`; see {@link StorageEncryption}. */
     cipher(mode?: 'server' | 'session'): SdkCipher;
+    /** The browser tier of this workspace: what your client seals, and you only store. See {@link SdkClientTier}. */
+    clientTier: SdkClientTier;
     /** Native features, gated by your manifest's `nativeCapabilities`. */
     deveye: DevEyeFacade;
     /** The caller's socket (capability `'agents'`); every method throws `forbidden` otherwise. */
@@ -1937,6 +1941,12 @@ export interface FeatureServer<Repo = unknown> {
      */
     sealed?: readonly FeatureSealedColumn[];
     /**
+     * The columns your client seals in the browser tier, see
+     * {@link FeatureClientTier}. Each table is one of yours, listed in
+     * `accountExport.tables`, with the column among its `sealed` ones.
+     */
+    clientTier?: FeatureClientTier;
+    /**
      * Rewrites of your own rows that SQL alone cannot do, because they need a
      * key: see {@link FeatureDataStep}. Run once each, in this order, at boot.
      */
@@ -2076,6 +2086,12 @@ export interface SdkE2eContext<Repo = unknown> {
     defer(label: string, undo: () => Promise<void>): void;
     /** Shared between the steps of one run. */
     state: Map<string, unknown>;
+    /**
+     * The browser tier as the account's own device holds it, for YOUR
+     * feature: what your client would seal and open with. The keys of the
+     * account's personal workspace, or of the shared workspace named.
+     */
+    clientCipher(opts?: { workspaceId?: number }): Promise<CellCipher>;
     repo: Repo;
     origins: SdkOrigins;
     /** Aborted when the administrator stops the run or a timeout fires. */
@@ -2509,6 +2525,8 @@ export type {
 
 export { accountExportProblem, EXPORT_SECRET_COLUMN, exportTableRows } from './accountExport';
 export { sealedColumnsProblem } from './sealed';
+export { clientCellsProblem } from './clientTier';
+export type { FeatureClientCell, FeatureClientTier, SdkClientTier } from './clientTier';
 export { idFields, isolationProbes, isolationProblems } from './isolation';
 export type {
     FeatureIsolation,

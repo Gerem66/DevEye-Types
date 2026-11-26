@@ -6,6 +6,8 @@ import {
     createTestContext,
     createTestDomainsContext,
     createTestServiceDeps,
+    paperCell,
+    readPaperCell,
     testDevice,
     testDomain
 } from './testing';
@@ -257,4 +259,18 @@ test('the harnesses answer keys.ref like the host: stable, and unrelated across 
     assert.equal(new Set([ref, ...others]).size, 4);
     // Where one field ends and the next begins is part of the digest.
     assert.notEqual(keys.ref('a', 'b', 'c'), keys.ref('a', '', 'bc'));
+});
+
+test('the harness accepts a cell of the browser tier under the current key, and nothing else', async () => {
+    const cell = paperCell('{"service":"demo"}');
+    assert.match(cell, /^S1\.1\.[A-Za-z0-9_-]{38,}$/);
+    assert.equal(readPaperCell(cell), '{"service":"demo"}');
+    assert.equal(readPaperCell('{"service":"demo"}'), null);
+
+    const refused = (code: string) => (e: unknown) => (e as { code?: string }).code === code;
+    const ctx = createTestContext();
+    await ctx.clientTier.assertFresh(cell);
+    await assert.rejects(ctx.clientTier.assertFresh('plain text'), refused('validation'));
+    await assert.rejects(ctx.clientTier.assertFresh(paperCell('x', 2)), refused('conflict'));
+    await createTestContext({ clientKid: 2 }).clientTier.assertFresh(paperCell('x', 2));
 });

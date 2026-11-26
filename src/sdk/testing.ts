@@ -7,6 +7,8 @@ import type { ErrorCode } from '../protocol/error';
 import { DEFAULT_METRIC_INTERVAL_SECONDS } from '../domain/device';
 import type { ItemAccess } from '../domain/sharing';
 import type { PathExclusion } from '../domain/pathExclusions';
+import { concat, fromBase64Url, fromUtf8, toBase64Url, utf8 } from '../crypto/bytes';
+import { sealedKid } from '../crypto/seal';
 import { normaliseDomainHost } from './domains';
 import { resolveExtras, type FeatureManifest, type NativeCapability } from './manifest';
 import {
@@ -75,6 +77,27 @@ const sealedCipher: SdkCipher = {
     decrypt: () => Promise.reject(new FeatureError('locked', 'Password encryption is locked')),
     tryDecrypt: () => Promise.resolve(null)
 };
+
+const PAPER_NONCE = 12;
+const PAPER_TAG = 16;
+
+/**
+ * A cell shaped like one of the browser tier, without any encryption: what a
+ * handler test sends where the client would send a sealed cell. Under key 1,
+ * the harness's current one, unless said otherwise.
+ */
+export function paperCell(plain: string, kid = 1): string {
+    const body = concat(new Uint8Array(PAPER_NONCE), utf8(plain), new Uint8Array(PAPER_TAG));
+    return `S1.${kid}.${toBase64Url(body)}`;
+}
+
+/** What a {@link paperCell} holds; `null` for anything else. */
+export function readPaperCell(blob: string): string | null {
+    if (sealedKid(blob) === null) return null;
+    const raw = fromBase64Url(blob.slice(blob.lastIndexOf('.') + 1));
+    if (!raw || raw.length < PAPER_NONCE + PAPER_TAG) return null;
+    return fromUtf8(raw.slice(PAPER_NONCE, raw.length - PAPER_TAG));
+}
 
 const silentLogger: SdkLogger = {
     debug: () => undefined,
@@ -578,6 +601,8 @@ export interface TestContextOverrides<Repo> {
     unlocked?: boolean;
     /** What `secrecy.isPasswordProtected` answers. Default true. */
     passwordProtected?: boolean;
+    /** The current key of the workspace's browser tier: what `clientTier.assertFresh` accepts. Default 1. */
+    clientKid?: number;
     /** The caller's role restrictions on items, by item id. Default none. */
     itemRestrictions?: Readonly<Record<string, ItemAccess>>;
     /**
@@ -805,6 +830,22 @@ export function createTestContext<Repo = undefined>(
         store: memoryStore(),
         cipher: (mode) =>
             mode === 'session' && overrides.unlocked === false ? sealedCipher : identityCipher,
+        clientTier: {
+            assertFresh(blob) {
+                const kid = sealedKid(blob);
+                if (kid === null) {
+                    return Promise.reject(
+                        new FeatureError('validation', 'Not a cell of the browser tier')
+                    );
+                }
+                if (kid !== (overrides.clientKid ?? 1)) {
+                    return Promise.reject(
+                        new FeatureError('conflict', 'This cell is sealed under an older key')
+                    );
+                }
+                return Promise.resolve();
+            }
+        },
         deveye,
         transport: {
             subscribeSync: () => undefined,

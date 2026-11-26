@@ -44,7 +44,7 @@ declare module 'deveye-sdk-client' {
         PageTheme,
         PageThemeChoice
     } from '@deveye/types/sdk';
-    import type { SdkDeviceSummary } from '@deveye/types/sdk/client';
+    import type { ClientCipher, SdkDeviceSummary } from '@deveye/types/sdk/client';
 
     // ── UI kit ─────────────────────────────────────────────────────────────
     export const Button: ComponentType<
@@ -1065,6 +1065,19 @@ declare module 'deveye-sdk-client' {
             name: N,
             input: z.input<Extract<M['commands'][number], { command: N }>['input'] & ZodType>
         ): void;
+        /**
+         * The browser tier of the active workspace, or of the account's own
+         * personal workspace with `scope: 'account'` (what a command declared
+         * `access: { scope: 'account' }` reads and writes). Opens the password
+         * prompt when this tab holds no key, and rejects with
+         * `UnlockCancelledError` when it is dismissed. See {@link ClientCipher}.
+         */
+        clientCipher(opts?: { scope?: 'workspace' | 'account' }): Promise<ClientCipher>;
+        /**
+         * The same, without ever prompting: `null` when the password would be
+         * needed. For what refreshes on someone else's gesture.
+         */
+        peekClientCipher(opts?: { scope?: 'workspace' | 'account' }): Promise<ClientCipher | null>;
     };
 
     // ── Password-based encryption (secrecy) ────────────────────────────────

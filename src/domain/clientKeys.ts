@@ -44,6 +44,16 @@ export const workspaceClientKeySchema = z.object({
 });
 export type WorkspaceClientKey = z.infer<typeof workspaceClientKeySchema>;
 
+/**
+ * A cell sealed by the browser tier, `S1.<kid>.<nonce | ciphertext | tag>`: the
+ * shape only. Whether its key is the current one is the server's to say
+ * (`ctx.clientTier.assertFresh`), and whether it opens, the device's.
+ */
+export const sealedCellSchema = z.string().regex(/^S1\.(0|[1-9][0-9]{0,9})\.[A-Za-z0-9_-]{38,}$/);
+
+/** A cell by where it lives. Opaque to the device, which hands it back as it came. */
+export const clientCellRefSchema = z.string().min(1).max(600);
+
 /** A key under a new password's wrapping key: what a password change sends for each wrapped key. */
 export const rewrappedKeySchema = z.object({ kid: clientKeyIdSchema, wrapped: wrappedKeySchema });
 

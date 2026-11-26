@@ -56,6 +56,35 @@ export interface AccountViewProps {
 }
 
 /**
+ * The browser tier, as `featureApi(manifest).clientCipher()` hands it to your
+ * client: cells sealed and opened on this device, with a key the server does
+ * not use. Declare the columns that hold them (`FeatureServer.clientTier`).
+ *
+ * Ask for it at each gesture and keep nothing: an account that asks for its
+ * password on every action is prompted here, and a cipher kept around would
+ * skip that.
+ */
+export interface ClientCipher {
+    /** Seals under the current key. `label` says what the cell holds in your feature, as declared. */
+    seal(plain: string, label: string): Promise<string>;
+    /** Throws on a cell this device does not open. */
+    open(blob: string, label: string): Promise<string>;
+    /**
+     * `null` for a cell this device does not open: one sealed under a key
+     * that was lost with a forgotten password, or one that is not a cell.
+     */
+    tryOpen(blob: string, label: string): Promise<string | null>;
+    /**
+     * True when the server keeps no copy of the key: a personal workspace
+     * whose account turned password-based encryption on, once nothing is left
+     * under an older key. False in a shared workspace and for an account
+     * without it, where the server holds the key. Say "zero knowledge" only
+     * on true.
+     */
+    zeroKnowledge: boolean;
+}
+
+/**
  * Your package's `./client` export.
  */
 export interface FeatureClient {

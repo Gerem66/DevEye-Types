@@ -683,6 +683,7 @@ export {
     sessionKeySchema
 } from './domain/secrecy';
 export {
+    clientCellRefSchema,
     clientKeyIdSchema,
     clientKeySchema,
     clientKeyStateSchema,
@@ -690,6 +691,7 @@ export {
     recoveryCopySchema,
     restoredKeySchema,
     rewrappedKeySchema,
+    sealedCellSchema,
     surrenderedKeySchema,
     workspaceClientKeySchema,
     wrappedKeySchema
@@ -698,7 +700,12 @@ export type { ClientKey, WorkspaceClientKey } from './domain/clientKeys';
 export {
     clientKeysCommands,
     clientKeysCreate,
+    clientKeysDrop,
+    clientKeysExport,
     clientKeysMine,
+    clientKeysPending,
+    clientKeysReseal,
+    clientKeysStale,
     clientKeysWorkspace
 } from './features/clientKeys';
 export type {

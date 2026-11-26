@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { passwordProofSchema } from '../domain/auth';
 import {
     clientKeyIdSchema,
     recoveryCopySchema,
@@ -42,8 +43,9 @@ export const secrecyUnlock = {
 };
 
 /**
- * Enable password-based encryption: the DEK is re-wrapped under the session
- * key of `password` stretched with `kdfSalt`, the salt the device drew.
+ * Enable password-based encryption: the DEK is re-wrapped under `sessionKey`,
+ * the session key the device derived from the password with `kdfSalt`, the
+ * salt it drew. `proof` proves that password is the account's.
  *
  * The device draws a client key at the same time, under the key that same
  * salt gives it: the server cannot open it. The key it held until then starts
@@ -55,8 +57,9 @@ export const secrecyUnlock = {
 export const secrecyEnable = {
     command: 'secrecy.enable' as const,
     input: z.object({
-        password: existingPassword,
+        proof: passwordProofSchema,
         kdfSalt: kdfSaltSchema,
+        sessionKey: sessionKeySchema,
         clientKey: z.object({
             kid: clientKeyIdSchema,
             wrapped: wrappedKeySchema,

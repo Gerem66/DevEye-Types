@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { passwordProofSchema } from '../domain/auth';
+import { sessionKeySchema } from '../domain/secrecy';
 import { usernameSchema, userColorSchema, userSettingFlagSchema } from '../domain/user';
 
 /**
@@ -133,11 +135,11 @@ export const userPlan = {
  * Deletes the caller's account with everything it owns: the personal workspace,
  * the shared workspaces it owns and their content. Modules are told first
  * (`FeatureService.onAccountDeleted`), so a subscription ends with the account.
- * The password is asked again: the session alone is not enough for this.
+ * The password is proven again: the session alone is not enough for this.
  */
 export const userDeleteAccount = {
     command: 'user.deleteAccount' as const,
-    input: z.object({ password: z.string().min(1).max(512) }),
+    input: z.object({ proof: passwordProofSchema }),
     output: z.object({ ok: z.literal(true) })
 };
 
@@ -165,15 +167,19 @@ export const userExportPreview = {
 };
 
 /**
- * Checks the password and hands back a single-use link, valid five minutes, to
- * the caller's data export: a zip the server writes while it is downloaded,
- * never stored. Everything in it is in the clear, password-protected data
- * included. `leaveOut` names optional parts (`userExportPreview`).
+ * Checks the proof of the password and hands back a single-use link, valid
+ * five minutes, to the caller's data export: a zip the server writes while it
+ * is downloaded, never stored. Everything in it is in the clear,
+ * password-protected data included: an account with password encryption adds
+ * `sessionKey`, the key its device unlocks with, lent for this export alone
+ * (`conflict` without it, or while the account still unlocks the legacy way:
+ * unlock first). `leaveOut` names optional parts (`userExportPreview`).
  */
 export const userExportPrepare = {
     command: 'user.exportPrepare' as const,
     input: z.object({
-        password: z.string().min(1).max(512),
+        proof: passwordProofSchema,
+        sessionKey: sessionKeySchema.optional(),
         leaveOut: z.array(z.string().max(64)).max(16)
     }),
     output: z.object({

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { authKeySchema, passwordProofSchema } from '../domain/auth';
 import { recoveryCopySchema, restoredKeySchema, rewrappedKeySchema } from '../domain/clientKeys';
 import { homeLayoutSchema } from '../domain/home';
 import { remoteInstanceSchema } from '../domain/remoteInstance';
@@ -50,9 +51,6 @@ export const sessionBundleSchema = z.object({
 });
 
 export type SessionBundle = z.infer<typeof sessionBundleSchema>;
-
-/** An auth key: 32 bytes, base64url. What a device derives from the password and proves it with. */
-export const authKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 /**
  * `GET /api/auth/params`: how a device of this instance turns a password into
@@ -122,14 +120,20 @@ export type SessionTokens = z.infer<typeof sessionTokensSchema>;
 export const passwordSchema = z.string().min(8).max(512);
 
 export const changePasswordRequestSchema = z.object({
-    currentPassword: z.string().min(1).max(512),
-    newPassword: passwordSchema,
+    /** The proof of the current password. */
+    current: passwordProofSchema,
+    /** The auth key of the new password. The same as the current one is a `validation`. */
+    newAuthKey: authKeySchema,
     /**
-     * For an account with password encryption on: the salt the device drew for
-     * the new password, and every wrapped client key under the key that salt
-     * gives it. A missing key is a `conflict`: re-read and retry.
+     * For an account with password encryption on: the session key of the
+     * current password, which opens the data key, and what re-wraps it: the
+     * salt the device drew for the new password, the session key that salt
+     * gives, and every wrapped client key under the new password. A missing
+     * client key is a `conflict`: re-read and retry.
      */
+    sessionKey: sessionKeySchema.optional(),
     kdfSalt: kdfSaltSchema.optional(),
+    newSessionKey: sessionKeySchema.optional(),
     clientKeys: z.array(rewrappedKeySchema).max(64).optional()
 });
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { passwordProofSchema } from '../domain/auth';
 import { twoFactorSetupSchema, twoFactorStatusSchema } from '../domain/twoFactor';
 
 /** The code of the account's app, or one of its recovery codes. */
@@ -12,12 +13,12 @@ export const twoFactorGetStatus = {
 
 /**
  * Begin enrollment: returns a fresh secret, otpauth URL and backup codes. The
- * account password is asked: a stolen session must not plant its own app,
+ * account password is proven: a stolen session must not plant its own app,
  * which would then open the machines (`stepup.confirm`).
  */
 export const twoFactorSetup = {
     command: 'twofa.setup' as const,
-    input: z.object({ password: z.string().min(1).max(512) }),
+    input: z.object({ proof: passwordProofSchema }),
     output: z.object({ setup: twoFactorSetupSchema })
 };
 

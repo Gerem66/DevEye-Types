@@ -1253,8 +1253,9 @@ export {
 } from './features/feedback';
 export type { FeedbackFilter } from './features/feedback';
 
+export { authKeySchema, passwordProofSchema } from './domain/auth';
+export type { PasswordProof } from './domain/auth';
 export {
-    authKeySchema,
     authParamsResponseSchema,
     changePasswordRequestSchema,
     changePasswordResponseSchema,

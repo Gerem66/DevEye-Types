@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { passwordProofSchema } from '../domain/auth';
 import { loginChecksStatusSchema, loginEntrySchema } from '../domain/loginChecks';
 
 const output = z.object({ status: loginChecksStatusSchema });
@@ -10,33 +11,33 @@ export const loginChecksStatus = {
 };
 
 /**
- * Turn the mailed code on or off. Turning it off asks for the account password:
+ * Turn the mailed code on or off. Turning it off asks for the proof of the password:
  * a stolen session must not lower the guard of the next login.
  */
 export const loginChecksSetEmail = {
     command: 'loginChecks.setEmail' as const,
-    input: z.object({ enabled: z.boolean(), password: z.string().min(1).max(512).optional() }),
+    input: z.object({ enabled: z.boolean(), proof: passwordProofSchema.optional() }),
     output
 };
 
 /**
  * Turn the texted code on or off, for the verified number. Turning it off asks
- * for the account password, as for the mailed code.
+ * for the proof of the password, as for the mailed code.
  */
 export const loginChecksSetSms = {
     command: 'loginChecks.setSms' as const,
-    input: z.object({ enabled: z.boolean(), password: z.string().min(1).max(512).optional() }),
+    input: z.object({ enabled: z.boolean(), proof: passwordProofSchema.optional() }),
     output
 };
 
 /**
  * Send a code to a new number, to prove it is the account's. The account
- * password is asked: a stolen session must not move the texted code to its own
+ * password is proven: a stolen session must not move the texted code to its own
  * phone. Answers where the code went, masked.
  */
 export const loginChecksPhoneStart = {
     command: 'loginChecks.phoneStart' as const,
-    input: z.object({ phone: z.string().min(4).max(32), password: z.string().min(1).max(512) }),
+    input: z.object({ phone: z.string().min(4).max(32), proof: passwordProofSchema }),
     output: z.object({ to: z.string() })
 };
 
@@ -50,7 +51,7 @@ export const loginChecksPhoneConfirm = {
 /** Forget the account's number, and the texted code with it. */
 export const loginChecksPhoneRemove = {
     command: 'loginChecks.phoneRemove' as const,
-    input: z.object({ password: z.string().min(1).max(512) }),
+    input: z.object({ proof: passwordProofSchema }),
     output
 };
 

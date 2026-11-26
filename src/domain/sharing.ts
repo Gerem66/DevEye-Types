@@ -9,7 +9,7 @@ import { featureAccessSchema, featureIdSchema } from './workspaceRole';
  * celle de son espace d'origine et, servi ailleurs, est déchiffré avec le codec
  * ouvert de cet espace-là (levier L3 de `WORKSPACES.md`). Partager est une
  * projection, pas un transfert. Seule la clé de l'étage ouvert étant résoluble
- * par le serveur seul, un élément de l'étage gardé ne peut pas être partagé
+ * par le serveur seul, un élément de l'étage de session ne peut pas être partagé
  * (voir `shareTier` dans le registre).
  *
  * On ne partage qu'avec les espaces dont l'appelant est membre : l'appartenance
@@ -39,7 +39,7 @@ export type ItemShare = z.infer<typeof itemShareSchema>;
  * prenne pour une panne.
  */
 export const shareBlockerSchema = z.enum([
-    /** La fonctionnalité entière vit à l'étage gardé, ou n'a pas de sens ici. */
+    /** La fonctionnalité entière vit à l'étage de session, ou n'a pas de sens ici. */
     'feature',
     /** Cet élément précis est gardé — note privée, compte mail « guarded ». */
     'item',
@@ -74,8 +74,8 @@ export const itemShareStateSchema = z.object({
 });
 export type ItemShareState = z.infer<typeof itemShareStateSchema>;
 
-/** Le palier d'un élément : sous la clé de l'espace, ou sous celle du mot de passe de son auteur. */
-export const itemTierSchema = z.enum(['open', 'private']);
+/** Le palier d'un élément : sous la clé de l'espace, ou sous celle que la session de son auteur ouvre. */
+export const itemTierSchema = z.enum(['open', 'session']);
 
 /** Ce que la SOURCE dit d'une copie, avant d'avoir rien lu. */
 export const itemCopyPlanSchema = z.object({
@@ -99,8 +99,8 @@ export type ItemCopyPlan = z.infer<typeof itemCopyPlanSchema>;
 export const itemCopyTargetSchema = z.object({
     workspaceName: z.string(),
     /**
-     * Le palier que la copie aura là-bas. Une copie `private` devient `open`
-     * dans un espace partagé, qui n'a pas de palier gardé : ses membres la liront.
+     * Le palier que la copie aura là-bas. Une copie `session` devient `open`
+     * dans un espace partagé, qui n'a pas ce palier : ses membres la liront.
      */
     tier: itemTierSchema,
     blockers: z.array(z.string())

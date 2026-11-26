@@ -34,9 +34,9 @@ test('createTestContext follows the manifest for extras, and records what handle
         'k',
         z.object({ n: z.number() }),
         { n: 1 },
-        { encryption: 'private' }
+        { encryption: 'session' }
     );
-    assert.equal(member.store.rows.get('k')?.mode, 'private');
+    assert.equal(member.store.rows.get('k')?.mode, 'session');
 });
 
 test('notify refuses, as the host does, a manifest without the capability', async () => {

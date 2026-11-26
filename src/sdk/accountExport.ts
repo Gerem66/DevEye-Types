@@ -2,7 +2,7 @@ import type { SdkCipher, SdkLogger, SdkQueryable, SdkServerKeys } from './server
 
 /**
  * The holder's data export (GDPR portability): a zip streamed to their browser,
- * never stored. Everything in it is PLAINTEXT, private tier included: the holder
+ * never stored. Everything in it is PLAINTEXT, session tier included: the holder
  * typed their password for it. What never goes in: what opens a service or
  * protects the account (tokens, API keys, integration passwords, secret URLs,
  * hashes, key material).
@@ -117,7 +117,7 @@ export interface SdkAccountExportContext<Repo = unknown> extends SdkExportContex
 export interface SdkWorkspaceExportContext<Repo = unknown> extends SdkExportContextBase<Repo> {
     workspace: { id: number; kind: 'personal' | 'shared'; name: string };
     /** Both tiers are readable for the length of this export. */
-    cipher(mode?: 'server' | 'private'): SdkCipher;
+    cipher(mode?: 'server' | 'session'): SdkCipher;
     /** A sealed cell opened whatever its tier; `null` (and counted in the report) when no key opens it. */
     open(blob: string): Promise<string | null>;
 }

@@ -1069,7 +1069,7 @@ declare module 'deveye-sdk-client' {
 
     // ── Password-based encryption (secrecy) ────────────────────────────────
     // The surface any feature needs when one of its commands can answer
-    // `locked` (contracts stored with `'private'` encryption server-side).
+    // `locked` (contracts stored with `'session'` encryption server-side).
     export interface SecrecyState {
         /** True when password-based encryption is enabled for the account. */
         enabled: boolean;

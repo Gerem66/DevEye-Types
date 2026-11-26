@@ -162,7 +162,7 @@ export interface CommandProgress {
 
 /**
  * A cipher over strings. `decrypt` throws a {@link FeatureError} (`locked`
- * when the guarded tier is sealed, `forbidden` for a foreign caller);
+ * when the session tier is sealed, `forbidden` for a foreign caller);
  * `tryDecrypt` returns `null` instead, for listings that degrade gracefully.
  */
 export interface SdkCipher {
@@ -177,14 +177,14 @@ export interface SdkCipher {
  *  - `'server'` (the default): encrypted at rest, the server can always read
  *    it. Right for API keys, tokens, cached data. Works in handlers AND in
  *    background services.
- *  - `'private'`: for user secrets the server operator must not be able to
+ *  - `'session'`: for user secrets the server operator must not be able to
  *    read when password encryption is on. Handlers only. Reads can throw
  *    `locked` or `forbidden`; your UI must tolerate both. NEVER available in
  *    background services: if a scheduler needs the value, store a `'server'`
  *    projection instead.
  *  - `'none'`: plaintext, for non-sensitive metadata you want to query in SQL.
  */
-export type StorageEncryption = 'server' | 'private' | 'none';
+export type StorageEncryption = 'server' | 'session' | 'none';
 
 /**
  * Per-feature, per-workspace key-value storage. The simplest way to persist:
@@ -207,9 +207,9 @@ export interface FeatureStore {
 }
 
 /**
- * The background-service variant: `'private'` is unrepresentable here, and
- * `get()` on a `'private'` row throws `locked`. This is by design, not a
- * missing feature: the private tier only exists inside an unlocked user
+ * The background-service variant: `'session'` is unrepresentable here, and
+ * `get()` on a `'session'` row throws `locked`. This is by design, not a
+ * missing feature: the session tier only exists inside an unlocked user
  * session, which a scheduler never has.
  */
 export interface SessionlessFeatureStore {
@@ -1016,17 +1016,17 @@ export interface SdkDevice {
 /** The session's password-encryption lock, seen from a handler. */
 export interface SdkSecrecy {
     /**
-     * True when the guarded tier is readable in this session: password-based
+     * True when the session tier is readable in this session: password-based
      * encryption is off for the account, or the session was unlocked. A
-     * `'private'` read throws `locked` on its own; ask here when you need to
+     * `'session'` read throws `locked` on its own; ask here when you need to
      * decide BEFORE reading (list rows as masked, refuse an edit that would
      * overwrite a body the session cannot see).
      */
     isUnlocked(): Promise<boolean>;
     /**
-     * True when the guarded tier is under the account's password: a personal
+     * True when the session tier is under the account's password: a personal
      * workspace whose owner turned password-based encryption on. Anywhere else
-     * (a shared workspace, an account without it) a `'private'` cell stays
+     * (a shared workspace, an account without it) a `'session'` cell stays
      * readable by the server at any time. Ask here before you let an item be
      * called "protected", and refuse on false: the choice would promise what
      * it does not give.
@@ -1037,7 +1037,7 @@ export interface SdkSecrecy {
      * session, this workspace, YOUR module), carrying `payload`. Hand it to
      * the browser (a download URL, an OAuth `state`); a public route of your
      * service redeems it (`deps.secrecy.redeem`) into the caller's ciphers,
-     * private tier included while the session is unlocked. The module never
+     * session tier included while the session is unlocked. The module never
      * sees a session id nor a key. Default life: two minutes.
      */
     ticket(payload: unknown, opts?: { ttlSeconds?: number }): Promise<string>;
@@ -1410,7 +1410,7 @@ export interface SdkFeatureContext<Repo = unknown> {
     /** Per-feature, per-workspace KV storage. */
     store: FeatureStore;
     /** Cipher for your own tables. Default `'server'`; see {@link StorageEncryption}. */
-    cipher(mode?: 'server' | 'private'): SdkCipher;
+    cipher(mode?: 'server' | 'session'): SdkCipher;
     /** Native features, gated by your manifest's `nativeCapabilities`. */
     deveye: DevEyeFacade;
     /** The caller's socket (capability `'agents'`); every method throws `forbidden` otherwise. */
@@ -1615,8 +1615,8 @@ export interface SdkRedeemedTicket {
     userId: number;
     workspaceId: number;
     payload: unknown;
-    /** The caller's ciphers: the open tier always, the private tier while their session is unlocked. */
-    cipher: { server: SdkCipher; private: SdkCipher | null };
+    /** The caller's ciphers: the open tier always, the session tier while their session is unlocked. */
+    cipher: { server: SdkCipher; session: SdkCipher | null };
 }
 
 export type SdkPublicHandler = (req: SdkPublicRequest, reply: SdkPublicReply) => Promise<unknown>;
@@ -1791,8 +1791,9 @@ export interface SdkAccountDeletedNote {
 }
 
 /**
- * What `createService` receives. Note what is absent: no session, no guarded
- * cipher, no way to read `'private'` data. Background work runs sessionless.
+ * What `createService` receives. Note what is absent: no session, hence no
+ * session cipher and no way to read `'session'` data. Background work runs
+ * sessionless.
  */
 export interface FeatureServiceDeps<Repo = unknown> {
     repo: Repo;
@@ -2159,7 +2160,7 @@ export interface FeatureItemsEntry<Repo = unknown> {
     /**
      * May this item be projected into another workspace? Omit when every item
      * of yours can (an open-tier feature). A `'perItem'` feature answers
-     * `false` for an item encrypted under the caller's password (its guarded
+     * `false` for an item encrypted under the caller's password (the session
      * tier): no other workspace could read it, so the share is refused at the
      * moment it is asked, with a message that says why. Called with the item's
      * HOME workspace.

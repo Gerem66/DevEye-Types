@@ -148,7 +148,7 @@ const TREE: ItemTree = [
         orderColumn: 'sort_order',
         sealed: ['content', 'last_error'],
         omit: ['credential_id', 'last_error'],
-        tier: { column: 'tier', open: 'open', private: 'guarded' }
+        tier: { column: 'tier', open: 'open', session: 'guarded' }
     },
     {
         table: 'columns',
@@ -289,13 +289,13 @@ describe('copie d’un élément', () => {
     it('scelle selon le palier que la destination a retenu', async () => {
         const source = seed();
         source.boards.rows[0].tier = 'guarded';
-        assert.equal(await itemTierOf(fakeDb(source), TREE, 1), 'private');
+        assert.equal(await itemTierOf(fakeDb(source), TREE, 1), 'session');
         assert.equal(await itemTierOf(fakeDb(source), TREE, 99), null);
 
         const rows = await exportItemTree(fakeDb(source), TREE, 1, cipherOf('A'));
         const target = seed();
         for (const t of Object.values(target)) t.rows.length = 0;
-        await importItemTree(fakeDb(target), TREE, rows, { ...into('P'), tier: 'private' });
+        await importItemTree(fakeDb(target), TREE, rows, { ...into('P'), tier: 'session' });
         assert.equal(target.boards.rows[0].tier, 'guarded');
         assert.equal(target.boards.rows[0].content, 'P:tableau');
     });
@@ -744,7 +744,7 @@ describe('condensés d’un arbre', () => {
         );
         assert.match(itemTreeProblem(withRoot({ omit: ['content'] })) ?? '', /does not carry/);
         assert.match(
-            itemTreeProblem(withRoot({ tier: { column: 'tier', open: 'o', private: 'p' } })) ?? '',
+            itemTreeProblem(withRoot({ tier: { column: 'tier', open: 'o', session: 's' } })) ?? '',
             /no tier/
         );
         assert.match(

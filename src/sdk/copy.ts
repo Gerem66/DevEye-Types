@@ -160,7 +160,7 @@ export interface ItemTreeTable {
      * says which key seals the whole tree, and its two values. Without it every
      * item is open.
      */
-    tier?: { column: string; open: string | number; private: string | number };
+    tier?: { column: string; open: string | number; session: string | number };
     /**
      * Columns holding a keyed digest of a sealed one, see {@link ItemTreeDigest}.
      * Never copied: the destination computes its own. Only for a tree the
@@ -171,10 +171,10 @@ export interface ItemTreeTable {
 
 /**
  * Which key seals an item: `'open'`, the workspace's, that the server can
- * always use, or `'private'`, the caller's password-derived one (see
+ * always use, or `'session'`, the one the caller's session unlocks (see
  * `StorageEncryption`).
  */
-export type ItemTier = 'open' | 'private';
+export type ItemTier = 'open' | 'session';
 
 /**
  * An item as a tree of tables: the root first, then every table BEFORE the ones
@@ -342,7 +342,7 @@ export async function itemTierOf(
         [itemId]
     );
     if (rows.length === 0) return null;
-    return root.tier && String(rows[0].tier) === String(root.tier.private) ? 'private' : 'open';
+    return root.tier && String(rows[0].tier) === String(root.tier.session) ? 'session' : 'open';
 }
 
 /**
@@ -366,7 +366,7 @@ export async function exportItemTree(
         if (t.workspaceColumn) skipped.add(t.workspaceColumn);
         if (t.userColumn) skipped.add(t.userColumn);
         if (t.orderColumn) skipped.add(t.orderColumn);
-        // The destination decides the tier: it may not have the private one.
+        // The destination decides the tier: it may not have the session one.
         if (t.tier) skipped.add(t.tier.column);
         // A digest is bound to where the row lives: the destination computes its own.
         for (const digest of t.digests ?? []) skipped.add(digest.column);

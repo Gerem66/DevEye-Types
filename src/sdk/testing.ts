@@ -66,8 +66,8 @@ const identityCipher: SdkCipher = {
 };
 
 /**
- * The guarded cipher of a SEALED session: `encrypt` and `decrypt` throw
- * `locked`, `tryDecrypt` answers null. Handed out for `'private'` when the
+ * The session cipher of a SEALED session: `encrypt` and `decrypt` throw
+ * `locked`, `tryDecrypt` answers null. Handed out for `'session'` when the
  * harness says `unlocked: false`.
  */
 const sealedCipher: SdkCipher = {
@@ -571,8 +571,8 @@ export interface TestContextOverrides<Repo> {
     deveye?: Partial<DevEyeFacade>;
     /**
      * What `secrecy.isUnlocked` answers. Default true. When false, the
-     * `'private'` cipher is sealed too (`decrypt` throws `locked`,
-     * `tryDecrypt` answers null), exactly like the app's guarded tier in a
+     * `'session'` cipher is sealed too (`decrypt` throws `locked`,
+     * `tryDecrypt` answers null), exactly like the app's session tier in a
      * locked session; the `'server'` cipher stays the identity.
      */
     unlocked?: boolean;
@@ -804,7 +804,7 @@ export function createTestContext<Repo = undefined>(
         repo: overrides.repo as Repo,
         store: memoryStore(),
         cipher: (mode) =>
-            mode === 'private' && overrides.unlocked === false ? sealedCipher : identityCipher,
+            mode === 'session' && overrides.unlocked === false ? sealedCipher : identityCipher,
         deveye,
         transport: {
             subscribeSync: () => undefined,
@@ -941,8 +941,8 @@ export interface TestServiceOverrides<Repo> {
 }
 
 /**
- * The service twin of {@link createTestContext}: sessionless, so no guarded
- * cipher and no `'private'` rows, exactly like the app. Tickers never start on
+ * The service twin of {@link createTestContext}: sessionless, so no session
+ * cipher and no `'session'` rows, exactly like the app. Tickers never start on
  * their own; the test calls `recorded.tickers[i].tick()` when it wants a beat.
  */
 export function createTestServiceDeps<Repo = undefined>(
@@ -1012,7 +1012,7 @@ export function createTestServiceDeps<Repo = undefined>(
                     payload: parsed.payload,
                     cipher: {
                         server: identityCipher,
-                        private: parsed.unlocked ? identityCipher : null
+                        session: parsed.unlocked ? identityCipher : null
                     }
                 });
             }

@@ -25,7 +25,14 @@ export const adminUserSchema = z.object({
     lastLogin: z.number().int().nonnegative(),
     created: z.number().int().nonnegative(),
     /** Un compte jetable d'un essai de bout en bout en cours, jamais une personne. */
-    test: z.boolean()
+    test: z.boolean(),
+    /**
+     * Ce que le compte prouve pour se connecter : `password` tant qu'il ne
+     * s'est pas connecté depuis que les appareils tirent la clé de connexion,
+     * `key` ensuite. Tant qu'un compte reste à `password`, la page de
+     * connexion renvoie le mot de passe après un refus.
+     */
+    authScheme: z.enum(['password', 'key'])
 });
 
 export type AdminUser = z.infer<typeof adminUserSchema>;

@@ -572,7 +572,14 @@ declare module 'deveye-sdk-client' {
     }): Promise<unknown>;
     /** The technical terms the app's glossary defines. */
     export type GlossaryTermId =
-        'passwordEncryption' | 'encryption' | 'twoFactor' | 'webhook' | 'imap' | 'smtp' | 'proxy';
+        | 'passwordEncryption'
+        | 'browserEncryption'
+        | 'encryption'
+        | 'twoFactor'
+        | 'webhook'
+        | 'imap'
+        | 'smtp'
+        | 'proxy';
     /**
      * A technical term inside a sentence: reads like the surrounding text and
      * opens its plain-language definition on click. `children` is the term as
@@ -723,6 +730,12 @@ declare module 'deveye-sdk-client' {
      * French infinitive ("relever la base").
      */
     export const ServerHeldNote: ComponentType<{ purpose: string }>;
+    /**
+     * Put it where a screen shows what the browser tier holds. Renders
+     * nothing while the page has the browser's own cryptography; on a page
+     * served over plain http it says what is lost and advises https.
+     */
+    export const PlainHttpNotice: ComponentType<{ className?: string }>;
     /** Which key an item keeps its secrets under: the one the server opens alone, or the account password's. */
     export type SecurityTier = 'open' | 'guarded';
     export interface SecurityTierChoiceProps {

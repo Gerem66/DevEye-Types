@@ -1,5 +1,11 @@
 import { fromBase64Url, toBase64Url, type Bytes } from './bytes';
-import { ARGON2_STANDARD, deriveClientKek, deriveSessionKey, type Argon2id } from './derive';
+import {
+    ARGON2_STANDARD,
+    deriveAuthKey,
+    deriveClientKek,
+    deriveSessionKey,
+    type Argon2id
+} from './derive';
 import { AES_KEY_BYTES, CryptoFailure, type AesKey, type CryptoProvider } from './provider';
 import { rewrapKey, unwrapKey, unwrapKeyBytes, wrapKey } from './seal';
 
@@ -67,6 +73,32 @@ export async function secretKeys(
         return { sessionKey: toBase64Url(sessionKey), kek };
     } finally {
         master.fill(0);
+    }
+}
+
+/**
+ * The key a device signs in with, in place of the password: base64url. `kdf`
+ * is the instance's, the same for every account, so that nothing has to be
+ * read about an account before it has proven itself.
+ */
+export async function authKey(
+    provider: CryptoProvider,
+    argon2id: Argon2id,
+    password: string,
+    kdf: KdfSpec
+): Promise<string> {
+    const salt = fromBase64Url(kdf.salt);
+    if (!salt) throw new CryptoFailure('malformed', 'This salt is not base64url');
+    const stretched = await argon2id(password, salt, {
+        memoryKiB: kdf.memoryKiB,
+        iterations: kdf.iterations,
+        parallelism: kdf.parallelism,
+        hashLength: AES_KEY_BYTES
+    });
+    try {
+        return toBase64Url(await deriveAuthKey(provider, stretched));
+    } finally {
+        stretched.fill(0);
     }
 }
 

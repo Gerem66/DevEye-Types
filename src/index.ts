@@ -1254,6 +1254,8 @@ export {
 export type { FeedbackFilter } from './features/feedback';
 
 export {
+    authKeySchema,
+    authParamsResponseSchema,
     changePasswordRequestSchema,
     changePasswordResponseSchema,
     loginChallengeRequestSchema,
@@ -1284,6 +1286,7 @@ export {
     wsTicketResponseSchema
 } from './http/auth';
 export type {
+    AuthParamsResponse,
     ChangePasswordRequest,
     ChangePasswordResponse,
     LoginChallengeRequest,

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { argon2id as nobleArgon2id } from '@noble/hashes/argon2.js';
 
 import {
+    authKey,
     CryptoFailure,
     importHeldKey,
     newClientKey,
@@ -71,6 +72,35 @@ describe('what a secret gives', () => {
             }
         );
         assert.equal(keys.sessionKey, 'zkxByWiEe9FcGqiFZqaI6tDDj-IhxLzuI7tWwPRsaYo');
+    });
+
+    it('the auth key the server derives from the same password, and never the session key', async () => {
+        const spec = {
+            salt: toBase64Url(
+                new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+            ),
+            memoryKiB: 65_536,
+            iterations: 3,
+            parallelism: 1
+        };
+        const key = await authKey(
+            webCryptoProvider(),
+            argon2id,
+            'correct horse battery staple',
+            spec
+        );
+        assert.equal(key, 'oOK_H-0SV7R-7ZwpAzLfZUHeX1smnOqtH-05L55FN4w');
+        assert.equal(
+            await authKey(pureProvider(), argon2id, 'correct horse battery staple', spec),
+            key
+        );
+        await assert.rejects(
+            authKey(webCryptoProvider(), argon2id, 'secret', {
+                ...spec,
+                salt: 'pas du base64url !'
+            }),
+            failure('malformed')
+        );
     });
 
     it('the same two keys from either provider, and others from another secret or salt', async () => {

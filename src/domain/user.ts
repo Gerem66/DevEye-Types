@@ -158,7 +158,14 @@ export interface UserRow {
     id: number;
     email: string;
     username: string;
+    /** Argon2id of what `auth_scheme` names, never of anything else. */
     password_hash: string;
+    /**
+     * What `password_hash` verifies. `key`: the auth key the account's devices
+     * derive from the password. `password`: the password itself, on an account
+     * that has not signed in since devices derive that key.
+     */
+    auth_scheme: 'password' | 'key';
     avatar: string;
     color: UserColor;
     role: string;

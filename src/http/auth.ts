@@ -51,13 +51,51 @@ export const sessionBundleSchema = z.object({
 
 export type SessionBundle = z.infer<typeof sessionBundleSchema>;
 
-export const loginRequestSchema = z.object({
+/** An auth key: 32 bytes, base64url. What a device derives from the password and proves it with. */
+export const authKeySchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+/**
+ * `GET /api/auth/params`: how a device of this instance turns a password into
+ * its auth key (Argon2id under `kdf`, then HKDF). The same for every account,
+ * so that nothing is read about an account before it has proven itself.
+ */
+export const authParamsResponseSchema = z.object({
+    kdf: z.object({
+        /** The instance's salt, base64url. Not a secret. */
+        salt: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
+        memoryKiB: z.number().int().positive(),
+        iterations: z.number().int().positive(),
+        parallelism: z.number().int().positive()
+    }),
+    /**
+     * True while an account of this instance has not signed in since devices
+     * derive that key: the server holds a hash of its password only, and it
+     * signs in with the password one last time. A device whose key is
+     * refused then retries once with the password. False: no password is
+     * ever sent.
+     */
+    passwordFallback: z.boolean()
+});
+
+export type AuthParamsResponse = z.infer<typeof authParamsResponseSchema>;
+
+const loginIdentity = {
     /** The account name, or its email address (a name never holds an "@"). */
     username: z.string().min(1).max(320),
-    password: z.string().min(1).max(512),
     /** A federated page's trusted-browser token for this account; a same-origin page holds a cookie instead. */
     trustToken: z.string().max(256).optional()
-});
+};
+
+/**
+ * `authKey` is the form. `password` is the retry of a refused key while
+ * `passwordFallback` holds: it opens only an account that never signed in by
+ * key, which the server moves to the key scheme while it has the password.
+ * Both refusals read the same.
+ */
+export const loginRequestSchema = z.union([
+    z.strictObject({ ...loginIdentity, authKey: authKeySchema }),
+    z.strictObject({ ...loginIdentity, password: z.string().min(1).max(512) })
+]);
 
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
@@ -76,7 +114,11 @@ export const sessionTokensSchema = z.object({
 
 export type SessionTokens = z.infer<typeof sessionTokensSchema>;
 
-/** A password being chosen: the one account policy, at sign-up and at change. */
+/**
+ * A password being chosen: the one account policy, at sign-up and at change.
+ * Applied on the device: the server receives a key and cannot measure the
+ * password it comes from.
+ */
 export const passwordSchema = z.string().min(8).max(512);
 
 export const changePasswordRequestSchema = z.object({
@@ -238,7 +280,7 @@ export type SignupVerifyResponse = z.infer<typeof signupVerifyResponseSchema>;
 
 export const signupCompleteRequestSchema = z.object({
     token: z.string().min(1).max(128),
-    password: passwordSchema
+    authKey: authKeySchema
 });
 
 export type SignupCompleteRequest = z.infer<typeof signupCompleteRequestSchema>;
@@ -290,7 +332,8 @@ export type PasswordResetVerifyResponse = z.infer<typeof passwordResetVerifyResp
 
 export const passwordResetCompleteRequestSchema = z.object({
     token: z.string().min(1).max(128),
-    password: passwordSchema,
+    /** The auth key of the new password. */
+    authKey: authKeySchema,
     /**
      * When `recoveryRequired`: the proof of the recovery code. Its session key
      * as the device derived it (`recovery.scheme === 'session'`), or the code
@@ -298,8 +341,9 @@ export const passwordResetCompleteRequestSchema = z.object({
      */
     recoverySessionKey: sessionKeySchema.optional(),
     recoveryCode: z.string().max(64).optional(),
-    /** When `recoveryRequired`: the salt the device drew for the new password. */
+    /** When `recoveryRequired`: the salt the device drew for the new password, and the session key it gives. */
     kdfSalt: kdfSaltSchema.optional(),
+    sessionKey: sessionKeySchema.optional(),
     /** The new recovery code the device drew to replace the one that just served. */
     newRecovery: recoveryMaterialSchema.optional(),
     /** Every client key that had a recovery copy, under the new password and the new code. */

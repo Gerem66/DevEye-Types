@@ -574,6 +574,7 @@ declare module 'deveye-sdk-client' {
     export type GlossaryTermId =
         | 'passwordEncryption'
         | 'browserEncryption'
+        | 'deviceKey'
         | 'encryption'
         | 'twoFactor'
         | 'webhook'
@@ -1202,6 +1203,43 @@ declare module 'deveye-sdk-client' {
         devices: readonly DeviceRelayOption[];
         error: ErrorNoteInput | null;
     };
+    /**
+     * A device's key as this browser sees it. `status`: `none` when its agent
+     * never announced one, `unverified` for a key nobody compared yet (the
+     * first one seen is remembered), `verified` once someone did, `changed`
+     * when it is no longer the one this browser remembered.
+     */
+    export interface DeviceKeyView {
+        /** The public key, base64 of 32 X25519 bytes; null with `none`, `loading` and `error`. */
+        key: string | null;
+        /** `K7H2-9QXM-4ZPT-RW8N-B3CD`, computed here on the key's own bytes; the agent prints the same. */
+        fingerprint: string | null;
+        status: 'loading' | 'error' | 'none' | 'unverified' | 'verified' | 'changed';
+        /** "I compared it on the machine": remembers this key as verified. */
+        confirm(): void;
+    }
+    /** The key of one device, re-read when the fleet changes. `null` reads nothing. */
+    export function useDeviceKey(deviceId: string | null): DeviceKeyView;
+    /**
+     * The key to seal something for this device, `null` when its agent never
+     * announced one. Rejects with `conflict` while the key is no longer the one
+     * this browser remembered and nobody confirmed the new one: sealing for a
+     * substituted key hands the secret to whoever substituted it.
+     */
+    export function trustedDeviceKey(deviceId: string): Promise<string | null>;
+    /**
+     * Put it where something is about to be sealed for a device: the key's
+     * fingerprint, what this browser knows of it, and the "I compared it on the
+     * machine" gesture. Renders nothing while the key is read, and `fallback`
+     * when the agent never announced one. `title={false}` drops the label when
+     * the screen already says it.
+     */
+    export const DeviceKeyCheck: ComponentType<{
+        deviceId: string;
+        className?: string;
+        title?: boolean;
+        fallback?: ReactNode;
+    }>;
     /** One rule of a `PathExclusionsEditor`. */
     export interface PathExclusionItem {
         key: string | number;

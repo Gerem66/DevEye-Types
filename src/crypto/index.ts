@@ -11,6 +11,7 @@ export * from './account';
 export * from './bytes';
 export * from './cells';
 export * from './derive';
+export * from './deviceKey';
 export * from './provider';
 export * from './seal';
 export { pickProvider } from './select';

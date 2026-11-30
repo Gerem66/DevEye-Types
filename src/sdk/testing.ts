@@ -250,6 +250,7 @@ export function testDevice(over: Partial<SdkDevice> & { id: string }): SdkDevice
         metricIntervalSeconds: null,
         effectiveMetricIntervalSeconds: 60,
         report: null,
+        deviceKey: null,
         ...over
     };
 }

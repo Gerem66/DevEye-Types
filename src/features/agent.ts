@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { deviceSchema, terminalUser } from '../domain/device';
+import { devicePublicKeySchema, deviceSchema, terminalUser } from '../domain/device';
 import { fileMutateOpSchema, fileSearchFilterSchema } from '../domain/deviceFiles';
 import { containerEngineSchema, dockerActionSchema } from '../domain/deviceDocker';
 import {
@@ -38,6 +38,17 @@ export const agentUnsubscribe = {
     command: 'agent.unsubscribe' as const,
     input: z.object({ deviceIds: z.array(deviceId).min(1).max(50) }),
     output: z.object({ deviceIds: z.array(deviceId) })
+};
+
+/**
+ * The public key a device announced, to seal something for that machine alone.
+ * `null`: its agent never announced one (it predates the device key, or has
+ * not connected since).
+ */
+export const agentDeviceKey = {
+    command: 'agent.deviceKey' as const,
+    input: z.object({ deviceId }),
+    output: z.object({ deviceId, publicKey: devicePublicKeySchema.nullable() })
 };
 
 /** Ask an online device to push a fresh sample + report right now. */
@@ -335,6 +346,7 @@ export const agentFilesUpload = {
 export const agentCommands = [
     agentSubscribe,
     agentUnsubscribe,
+    agentDeviceKey,
     agentCollect,
     agentPower,
     agentLifecycle,

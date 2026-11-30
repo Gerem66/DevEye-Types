@@ -106,7 +106,6 @@ export {
     AGENT_SYNC_RENAME,
     AGENT_SYNC_INDEX,
     AGENT_SYNC_OP_RESULT,
-    AGENT_SYNC_DEVICE_KEY,
     AGENT_SYNC_PUSH,
     AGENT_SYNC_PUSH_ACK,
     AGENT_SYNC_SCAN,
@@ -186,8 +185,6 @@ export {
     agentSyncRenamePayloadSchema,
     agentSyncIndexPayloadSchema,
     agentSyncOpResultPayloadSchema,
-    agentSyncDeviceKeyPayloadSchema,
-    syncDevicePublicKeySchema,
     agentSyncPushPayloadSchema,
     agentSyncPushAckPayloadSchema,
     agentSyncScanPayloadSchema,
@@ -308,7 +305,6 @@ export type {
     AgentSyncMovePayload,
     AgentSyncRenamePayload,
     AgentSyncOpResultPayload,
-    AgentSyncDeviceKeyPayload,
     AgentSyncPushPayload,
     AgentSyncPushAckPayload,
     AgentSyncScanPayload,
@@ -768,6 +764,7 @@ export {
     DEFAULT_PROCESS_CAPTURE,
     DEFAULT_RETENTION_DAYS,
     devicePlatformSchema,
+    devicePublicKeySchema,
     deviceSchema,
     deviceStatusSchema,
     terminalUser
@@ -1160,6 +1157,7 @@ export {
 export type { ThemeStateDTO, UserExportPart } from './features/user';
 export {
     agentCollect,
+    agentDeviceKey,
     agentCommands,
     agentDropPrivileges,
     agentElevate,

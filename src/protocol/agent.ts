@@ -15,6 +15,7 @@ import {
     syncScanModeSchema,
     syncShareStatusSchema
 } from '../domain/syncProtocol';
+import { devicePublicKeySchema } from '../domain/device';
 import { pathExclusionSchema } from '../domain/pathExclusions';
 import {
     fileListingSchema,
@@ -602,26 +603,6 @@ export const agentSyncOpResultPayloadSchema = z.object({
 });
 export type AgentSyncOpResultPayload = z.infer<typeof agentSyncOpResultPayloadSchema>;
 
-/** Base64 of a raw X25519 public key (32 bytes). */
-export const syncDevicePublicKeySchema = z
-    .string()
-    .length(44)
-    .regex(/^[A-Za-z0-9+/]{43}=$/);
-
-/**
- * The device's X25519 public key, sent after every `sync.config`. The key of
- * an encrypted share reaches the device sealed for it (see
- * `syncShareAssignmentSchema.encryption`); the private half never leaves the
- * machine. A different key than the last one means the machine lost its
- * private key: whatever was sealed for the old one is unreadable.
- */
-export const AGENT_SYNC_DEVICE_KEY = 'sync.deviceKey' as const;
-export const agentSyncDeviceKeyPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    publicKey: syncDevicePublicKeySchema
-});
-export type AgentSyncDeviceKeyPayload = z.infer<typeof agentSyncDeviceKeyPayloadSchema>;
-
 export const agentReportMessagePayloadSchema = z.object({
     deviceId: z.uuid(),
     report: deviceReportSchema
@@ -661,7 +642,16 @@ export const agentClientMessageSchema = z.discriminatedUnion('command', [
              * Lets the server resolve which binary to push for a self-update.
              * Optional: agents predating self-update don't send it.
              */
-            target: agentTargetSchema.optional()
+            target: agentTargetSchema.optional(),
+            /**
+             * The machine's public key, created when it was linked. What is
+             * sealed for the device (the key of an encrypted share) is sealed
+             * for it. A different key than the stored one means the machine
+             * lost its private half: whatever was sealed for the old one is
+             * unreadable. Absent from an agent that predates it, which leaves
+             * the stored key as it is.
+             */
+            deviceKey: devicePublicKeySchema.optional()
         })
     }),
     z.object({
@@ -815,10 +805,6 @@ export const agentClientMessageSchema = z.discriminatedUnion('command', [
     z.object({
         command: z.literal(AGENT_SYNC_OP_RESULT),
         payload: agentSyncOpResultPayloadSchema
-    }),
-    z.object({
-        command: z.literal(AGENT_SYNC_DEVICE_KEY),
-        payload: agentSyncDeviceKeyPayloadSchema
     })
 ]);
 

@@ -21,6 +21,16 @@ export const devicePlatformSchema = z.enum(['linux', 'macos', 'windows']);
 export type DevicePlatform = z.infer<typeof devicePlatformSchema>;
 
 /**
+ * A device's X25519 public key: base64 of the 32 raw bytes. The private half
+ * never leaves the machine. Compare two of them as strings in code, never in
+ * SQL: the column's collation ignores case, base64 does not.
+ */
+export const devicePublicKeySchema = z
+    .string()
+    .length(44)
+    .regex(/^[A-Za-z0-9+/]{43}=$/);
+
+/**
  * OS account a terminal session opens under. Restricted to safe username
  * characters (no shell metacharacters), since it reaches a `su` on the device.
  */
@@ -169,6 +179,10 @@ export interface DeviceRow {
     paused_until: number | null;
     /** Rang chez lui ; celui des espaces qui ne font que le voir vit dans `item_shares`. */
     sort_order: number;
+    /** The public key the agent announced (`devicePublicKeySchema`); null until it has. */
+    device_key: string | null;
+    /** Unix second that key was first seen; null with it. */
+    device_key_at: number | null;
 }
 
 /**

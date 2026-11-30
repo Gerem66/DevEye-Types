@@ -32,7 +32,6 @@ import type {
     AgentSyncChangedPayload,
     AgentSyncChunkPayload,
     AgentSyncConfigPayload,
-    AgentSyncDeviceKeyPayload,
     AgentSyncDeletePayload,
     AgentSyncIndexPayload,
     AgentSyncMovePayload,
@@ -887,8 +886,13 @@ export interface FeatureAgentHooks {
     /** The agent is still working on an op locally; nothing to do but let the op wait longer. */
     onSyncBusy?(deviceId: string, payload: AgentSyncBusyPayload): void;
     onSyncOpResult?(deviceId: string, payload: AgentSyncOpResultPayload): void;
-    /** The agent's X25519 public key, sent after every `sync.config` it receives. */
-    onSyncDeviceKey?(deviceId: string, payload: AgentSyncDeviceKeyPayload): void;
+    /**
+     * The device announced another public key than the one the host held: the
+     * machine lost its private half, and whatever you sealed for the old key
+     * is unreadable there. The new key is already stored (`SdkDevice.deviceKey`).
+     * Not fired for a device's first key.
+     */
+    onDeviceKeyChanged?(deviceId: string): void | Promise<void>;
 }
 
 /**
@@ -1013,6 +1017,8 @@ export interface SdkDevice {
     effectiveMetricIntervalSeconds: number;
     /** The last OS/security report, null before the first one (or unreadable). */
     report: DeviceReport | null;
+    /** The public key the agent announced, base64 of 32 X25519 bytes; null until it has. */
+    deviceKey: string | null;
 }
 
 /** The session's password-encryption lock, seen from a handler. */

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { devicePlatformSchema, deviceSchema } from '../domain/device';
+import { devicePlatformSchema, devicePublicKeySchema, deviceSchema } from '../domain/device';
 
 /**
  * Device linking & enrollment (HTTP, distinct from the user feature protocol).
@@ -65,7 +65,9 @@ export const enrollDeviceRequestSchema = z.object({
     code: z.string().min(6).max(32),
     name: z.string().min(1).max(128),
     fingerprint: z.string().min(1).max(128),
-    platform: devicePlatformSchema.default('linux')
+    platform: devicePlatformSchema.default('linux'),
+    /** The machine's public key, kept for a device this request creates. */
+    deviceKey: devicePublicKeySchema.optional()
 });
 
 export type EnrollDeviceRequest = z.infer<typeof enrollDeviceRequestSchema>;

@@ -10,6 +10,7 @@
 export * from './account';
 export * from './bytes';
 export * from './cells';
+export * from './channel';
 export * from './derive';
 export * from './deviceKey';
 export * from './provider';

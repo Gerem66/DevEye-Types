@@ -505,7 +505,7 @@ export function itemNounForms(id: FeatureId): {
 }
 
 /**
- * Les deux `never` : `password` vit toujours à l'étage de session ; `cloudsync`
+ * Les deux `never` : `password` vit toujours à l'étage navigateur ; `cloudsync`
  * range ses contenus dans un magasin de blobs chiffrés par la BMK, pas par une
  * clé d'espace.
  */

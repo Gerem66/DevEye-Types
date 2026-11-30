@@ -9,8 +9,8 @@ import { featureAccessSchema, featureIdSchema } from './workspaceRole';
  * celle de son espace d'origine et, servi ailleurs, est déchiffré avec le codec
  * ouvert de cet espace-là (levier L3 de `WORKSPACES.md`). Partager est une
  * projection, pas un transfert. Seule la clé de l'étage ouvert étant résoluble
- * par le serveur seul, un élément de l'étage de session ne peut pas être partagé
- * (voir `shareTier` dans le registre).
+ * par le serveur seul, un élément de l'étage de session ou de l'étage navigateur
+ * ne peut pas être partagé (voir `shareTier` dans le registre).
  *
  * On ne partage qu'avec les espaces dont l'appelant est membre : l'appartenance
  * est la frontière absolue du modèle (`WORKSPACES.md` §3).
@@ -39,7 +39,7 @@ export type ItemShare = z.infer<typeof itemShareSchema>;
  * prenne pour une panne.
  */
 export const shareBlockerSchema = z.enum([
-    /** La fonctionnalité entière vit à l'étage de session, ou n'a pas de sens ici. */
+    /** La fonctionnalité entière vit hors de l'étage ouvert, ou n'a pas de sens ici. */
     'feature',
     /** Cet élément précis ne s'ouvre que chez lui : note privée, compte mail ou projet protégé. */
     'item',

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { sealedKid } from '../crypto/seal';
 import {
     FeatureError,
     type MovableCell,
@@ -21,6 +22,11 @@ import {
  * What travels is PLAINTEXT, by design: the destination seals it under its own
  * key, which the source does not know. It only ever exists in the memory of the
  * two servers and of the browser that carries it.
+ *
+ * The one exception is an item of the browser tier (`tier.client`): its cells
+ * leave the source as they are stored, sealed, since the server cannot open
+ * them. The browser opens them on the way and seals them again for where the
+ * copy lands, and the destination stores what it receives.
  */
 
 /**
@@ -157,10 +163,20 @@ export interface ItemTreeTable {
     unique?: { column: string; message: string };
     /**
      * ROOT only, for a feature whose items choose their tier: the column that
-     * says which key seals the whole tree, and its two values. Without it every
-     * item is open.
+     * says which key seals the whole tree, and the value it holds for each tier
+     * an item can be in. Without it every item is open.
+     *
+     * `client` is the browser tier: the columns you declared in
+     * `FeatureServer.clientTier` then hold cells the server cannot open, and
+     * every other sealed column stays under the open key. Their `where` must
+     * select the rows this value marks.
      */
-    tier?: { column: string; open: string | number; session: string | number };
+    tier?: {
+        column: string;
+        open: string | number;
+        session?: string | number;
+        client?: string | number;
+    };
     /**
      * Columns holding a keyed digest of a sealed one, see {@link ItemTreeDigest}.
      * Never copied: the destination computes its own. Only for a tree the
@@ -171,10 +187,13 @@ export interface ItemTreeTable {
 
 /**
  * Which key seals an item: `'open'`, the workspace's, that the server can
- * always use, or `'session'`, the one the caller's session unlocks (see
- * `StorageEncryption`).
+ * always use, `'session'`, the one the caller's session unlocks (see
+ * `StorageEncryption`), or `'client'`, the browser's (see `FeatureClientTier`).
  */
-export type ItemTier = 'open' | 'session';
+export type ItemTier = 'open' | 'session' | 'client';
+
+/** Whether a column of a tree holds browser-tier cells: asked for an item of the `client` tier only. */
+export type ItemTreeCells = (table: string, column: string) => boolean;
 
 /**
  * An item as a tree of tables: the root first, then every table BEFORE the ones
@@ -240,6 +259,9 @@ export function itemTreeProblem(tree: ItemTree): string | null {
             return `${t.table}.${unsealed}: only a sealed column is redacted`;
         }
         if (t.tier && t !== root) return `${t.table}: only the root chooses the tier`;
+        if (t.tier && t.tier.session === undefined && t.tier.client === undefined) {
+            return `${t.table}: a tier column names a session or a client value`;
+        }
         if (t.orderColumn && (t !== root || !t.workspaceColumn)) {
             return `${t.table}: orderColumn is for a root that names its workspaceColumn`;
         }
@@ -342,12 +364,18 @@ export async function itemTierOf(
         [itemId]
     );
     if (rows.length === 0) return null;
-    return root.tier && String(rows[0].tier) === String(root.tier.session) ? 'session' : 'open';
+    if (!root.tier) return 'open';
+    const held = String(rows[0].tier);
+    if (root.tier.client !== undefined && held === String(root.tier.client)) return 'client';
+    if (root.tier.session !== undefined && held === String(root.tier.session)) return 'session';
+    return 'open';
 }
 
 /**
  * Reads an item out of the database, sealed cells opened with `cipher`: the
- * one of the item's tier ({@link itemTierOf}).
+ * one of the item's tier ({@link itemTierOf}), the open one for an item of the
+ * `client` tier. `cells` names the columns of such an item that the browser
+ * sealed: they are returned as they are stored.
  *
  * Throws before returning anything if one cell resists: a copy missing a cell
  * would look whole, and nobody would know what it lost.
@@ -356,7 +384,8 @@ export async function exportItemTree(
     q: SdkQueryable,
     tree: ItemTree,
     itemId: string | number,
-    cipher: SdkCipher
+    cipher: SdkCipher,
+    cells?: ItemTreeCells
 ): Promise<ItemTreeRows> {
     const out: ItemTreeRows = {};
     for (const t of tree) {
@@ -381,6 +410,17 @@ export async function exportItemTree(
             for (const [column, value] of Object.entries(row)) {
                 if (!columns.has(column) || skipped.has(column)) continue;
                 if (sealed.has(column) && typeof value === 'string' && value !== '') {
+                    if (cells?.(t.table, column)) {
+                        // Still under the tier it came from: no browser could open it on the way.
+                        if (sealedKid(value) === null) {
+                            throw new FeatureError(
+                                'conflict',
+                                'Cet élément n’est pas encore chiffré par votre navigateur : déverrouillez votre session, puis recommencez.'
+                            );
+                        }
+                        copy[column] = value;
+                        continue;
+                    }
                     const plain = await cipher.tryDecrypt(value);
                     if (plain === null) {
                         throw new FeatureError(
@@ -407,10 +447,16 @@ export interface ItemTreeDestination {
     workspaceId: number;
     /** Whoever makes the copy: the account every `userColumn` is rewritten to. */
     userId: number;
-    /** The cipher of `tier` in that workspace. */
+    /** The cipher of `tier` in that workspace; the open one for the `client` tier. */
     cipher: SdkCipher;
     /** Defaults to `'open'`. The root's tier column says so. */
     tier?: ItemTier;
+    /**
+     * For the `client` tier: the columns that arrive sealed by the browser,
+     * and what refuses one that is not a cell under the current key of the
+     * destination (`ctx.clientTier.assertFresh`). They are stored as they came.
+     */
+    cells?: { has: ItemTreeCells; assertFresh(blob: string): Promise<void> };
     /** Required as soon as the tree declares `digests`: they are computed here. */
     keys?: ItemDigestKeys;
 }
@@ -506,7 +552,10 @@ export async function importItemTree(
                             `Valeur inattendue dans la copie : ${t.table}.${column}.`
                         );
                     }
-                    values[column] = await cipher.encrypt(raw);
+                    if (into.cells?.has(t.table, column)) {
+                        await into.cells.assertFresh(raw);
+                        values[column] = raw;
+                    } else values[column] = await cipher.encrypt(raw);
                 } else values[column] = fromWire(raw);
             }
             if (t.workspaceColumn) values[t.workspaceColumn] = toWorkspaceId;
@@ -553,7 +602,16 @@ export async function importItemTree(
                 );
                 values[t.orderColumn] = Number(last[0]?.next ?? 0);
             }
-            if (t.tier) values[t.tier.column] = t.tier[tier];
+            if (t.tier) {
+                const held = t.tier[tier];
+                if (held === undefined) {
+                    throw new FeatureError(
+                        'validation',
+                        'Cet élément ne peut pas arriver sous ce niveau de chiffrement.'
+                    );
+                }
+                values[t.tier.column] = held;
+            }
             // Whatever the row said, it hangs off the COPY: left as it came, it
             // would attach itself to the original, or to a stranger's item.
             if (t !== root && refs[t.ownerColumn] === undefined) {

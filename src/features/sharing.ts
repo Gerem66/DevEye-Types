@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
     ITEM_COPY_CHUNK_CHARS,
     itemAccessSchema,
+    itemCopyCellSchema,
     itemCopyManifestSchema,
     itemCopyPlanSchema,
     itemCopyTargetSchema,
@@ -126,11 +127,21 @@ export const itemCopyPlan = {
     output: itemCopyPlanSchema
 };
 
-/** Lit l'élément et le tient prêt, quelques minutes. `locked` : un élément gardé veut le coffre ouvert. */
+/**
+ * Lit l'élément et le tient prêt, quelques minutes. `locked` : un élément gardé
+ * veut le coffre ouvert. `cells` nomme, pour un élément du palier `client`, les
+ * colonnes qui voyagent scellées : le navigateur prend alors le paquet entier,
+ * les ouvre, les rescelle pour l'arrivée, et annonce à `share.copyBegin` le
+ * paquet qu'il a refait.
+ */
 export const itemCopyExport = {
     command: 'share.copyExport' as const,
     input: itemRefSchema,
-    output: itemCopyManifestSchema.extend({ exportId: z.string().uuid() })
+    output: itemCopyManifestSchema.extend({
+        exportId: z.string().uuid(),
+        tier: itemTierSchema,
+        cells: z.array(itemCopyCellSchema)
+    })
 };
 
 /** Une tranche du paquet. La dernière rendue, la source l'oublie. */

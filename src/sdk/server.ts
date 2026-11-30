@@ -2231,7 +2231,8 @@ export interface FeatureItemsCopy<Repo = unknown> {
      * DESTINATION side, inside the transaction, before the first row is
      * written. Refuse by throwing a `FeatureError` (a name already taken there,
      * a quota reached), or amend `rows` in place: they are in the clear (a
-     * title to suffix, a derived column to recompute).
+     * title to suffix, a derived column to recompute), except the browser-tier
+     * cells of an item arriving in the `client` tier, which stay sealed.
      */
     admit?(ctx: FeatureItemsCopyAdmitContext<Repo>): Promise<void>;
     /**
@@ -2254,7 +2255,7 @@ export interface FeatureItemsCopyAdmitContext<Repo = unknown> {
     /** Your repo. For reads only. */
     repo: Repo;
     toWorkspaceId: number;
-    /** The rows about to be written, sealed cells in the clear. Yours to amend. */
+    /** The rows about to be written, sealed cells in the clear (browser-tier cells excepted). Yours to amend. */
     rows: ItemTreeRows;
     /** The quotas of the DESTINATION workspace's owner, as `ctx.quota` in a handler. */
     quota: SdkQuota;
@@ -2516,6 +2517,7 @@ export type {
     ItemDigestTarget,
     ItemTier,
     ItemTree,
+    ItemTreeCells,
     ItemTreeDestination,
     ItemTreeDigest,
     ItemTreeRow,

@@ -41,7 +41,7 @@ export type ItemShare = z.infer<typeof itemShareSchema>;
 export const shareBlockerSchema = z.enum([
     /** La fonctionnalité entière vit à l'étage de session, ou n'a pas de sens ici. */
     'feature',
-    /** Cet élément précis est gardé — note privée, compte mail « guarded ». */
+    /** Cet élément précis ne s'ouvre que chez lui : note privée, compte mail ou projet protégé. */
     'item',
     /** L'appelant n'a pas le droit de partager cette fonctionnalité. */
     'forbidden',
@@ -74,8 +74,21 @@ export const itemShareStateSchema = z.object({
 });
 export type ItemShareState = z.infer<typeof itemShareStateSchema>;
 
-/** Le palier d'un élément : sous la clé de l'espace, ou sous celle que la session de son auteur ouvre. */
-export const itemTierSchema = z.enum(['open', 'session']);
+/**
+ * Le palier d'un élément : sous la clé de l'espace (`open`), sous celle que la
+ * session de son auteur ouvre (`session`), ou scellé par son navigateur
+ * (`client`), que le serveur ne lit pas.
+ */
+export const itemTierSchema = z.enum(['open', 'session', 'client']);
+
+/** Une colonne que le navigateur a scellée : dans une copie, c'est lui qui l'ouvre et la rescelle en route. */
+export const itemCopyCellSchema = z.object({
+    table: z.string(),
+    column: z.string(),
+    /** L'étiquette sous laquelle la cellule a été scellée. */
+    label: z.string()
+});
+export type ItemCopyCell = z.infer<typeof itemCopyCellSchema>;
 
 /** Ce que la SOURCE dit d'une copie, avant d'avoir rien lu. */
 export const itemCopyPlanSchema = z.object({
@@ -99,8 +112,9 @@ export type ItemCopyPlan = z.infer<typeof itemCopyPlanSchema>;
 export const itemCopyTargetSchema = z.object({
     workspaceName: z.string(),
     /**
-     * Le palier que la copie aura là-bas. Une copie `session` devient `open`
-     * dans un espace partagé, qui n'a pas ce palier : ses membres la liront.
+     * Le palier que la copie aura là-bas. Une copie `session` ou `client`
+     * devient `open` dans un espace partagé, qui n'a pas ces paliers : ses
+     * membres la liront.
      */
     tier: itemTierSchema,
     blockers: z.array(z.string())

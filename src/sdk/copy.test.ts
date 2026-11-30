@@ -300,6 +300,94 @@ describe('copie d’un élément', () => {
         assert.equal(target.boards.rows[0].content, 'P:tableau');
     });
 
+    describe('un élément de l’étage navigateur', () => {
+        const BROWSER: ItemTree = [
+            { ...TREE[0], tier: { column: 'tier', open: 'open', client: 'private' } },
+            ...TREE.slice(1)
+        ];
+        const cells = (table: string, column: string): boolean =>
+            table === 'boards' && column === 'content';
+        const stored = `S1.1.${'A'.repeat(40)}`;
+        const resealed = `S1.7.${'B'.repeat(40)}`;
+        const empty = () => {
+            const target = seed();
+            for (const t of Object.values(target)) t.rows.length = 0;
+            return target;
+        };
+        const sourceOf = (content: string) => {
+            const source = seed();
+            source.boards.rows[0].tier = 'private';
+            source.boards.rows[0].content = content;
+            return source;
+        };
+
+        it('laisse ses cellules scellées au départ, et les range telles qu’elles arrivent', async () => {
+            const source = sourceOf(stored);
+            assert.equal(await itemTierOf(fakeDb(source), BROWSER, 1), 'client');
+
+            const rows = await exportItemTree(fakeDb(source), BROWSER, 1, cipherOf('A'), cells);
+            assert.equal(rows.boards[0].content, stored);
+            assert.equal(rows.columns[0].content, 'à faire');
+
+            rows.boards[0].content = resealed;
+            const checked: string[] = [];
+            const target = empty();
+            await importItemTree(fakeDb(target), BROWSER, rows, {
+                ...into('B'),
+                tier: 'client',
+                cells: { has: cells, assertFresh: async (blob) => void checked.push(blob) }
+            });
+            assert.equal(target.boards.rows[0].tier, 'private');
+            assert.equal(target.boards.rows[0].content, resealed);
+            assert.deepEqual(checked, [resealed]);
+            assert.equal(target.columns.rows[0].content, 'B:à faire');
+        });
+
+        it('ne part pas tant qu’une cellule est restée sous l’étage du serveur', async () => {
+            await assert.rejects(
+                exportItemTree(fakeDb(sourceOf('A:tableau')), BROWSER, 1, cipherOf('A'), cells),
+                (e: unknown) => e instanceof FeatureError && e.code === 'conflict'
+            );
+        });
+
+        it('n’arrive pas avec une cellule que la destination refuse', async () => {
+            const rows = await exportItemTree(
+                fakeDb(sourceOf(stored)),
+                BROWSER,
+                1,
+                cipherOf('A'),
+                cells
+            );
+            const refuse = async (): Promise<void> => {
+                throw new FeatureError('conflict', 'clé changée');
+            };
+            const target = empty();
+            await assert.rejects(
+                importItemTree(fakeDb(target), BROWSER, rows, {
+                    ...into('B'),
+                    tier: 'client',
+                    cells: { has: cells, assertFresh: refuse }
+                }),
+                /clé changée/
+            );
+            assert.equal(target.boards.rows.length, 0);
+        });
+
+        it('n’arrive pas sous un palier que l’arbre ne connaît pas', async () => {
+            const rows = await exportItemTree(fakeDb(seed()), TREE, 1, cipherOf('A'));
+            await assert.rejects(
+                importItemTree(fakeDb(empty()), TREE, rows, { ...into('B'), tier: 'client' }),
+                /niveau de chiffrement/
+            );
+        });
+
+        it('refuse un arbre dont le palier ne nomme ni session ni navigateur', () => {
+            const bare: ItemTree = [{ ...TREE[0], tier: { column: 'tier', open: 'open' } }];
+            assert.match(itemTreeProblem(bare) ?? '', /session or a client value/);
+            assert.equal(itemTreeProblem(BROWSER), null);
+        });
+    });
+
     it('refuse un paquet qui écrirait hors de l’arbre', async () => {
         const target = seed();
         const q = fakeDb(target);

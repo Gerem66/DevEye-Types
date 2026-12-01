@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { devicePublicKeySchema, deviceSchema, terminalUser } from '../domain/device';
-import { fileMutateOpSchema, fileSearchFilterSchema } from '../domain/deviceFiles';
+import { fileMutateOpSchema } from '../domain/deviceFiles';
 import { containerEngineSchema, dockerActionSchema } from '../domain/deviceDocker';
 import {
     deviceLogAnchorSchema,
@@ -260,34 +260,49 @@ const opId = z.string().min(1).max(64);
 const path = z.string().min(1).max(4096);
 
 /**
+ * What a file command from a browser carries: it opens an encrypted channel to
+ * the device's agent (`protocol/channel.ts`). `channelId` is chosen by the
+ * caller and `opening` is its handshake message; the device's `answer` comes
+ * back, and what is read or written then travels as `chan.data` frames the
+ * server cannot read. The path stays in clear: the audit log keeps it.
+ */
+const fileChannelInput = z.object({
+    deviceId,
+    channelId: channelIdSchema,
+    path,
+    opening: channelHandshakeSchema
+});
+const fileChannelOutput = z.object({ answer: channelHandshakeSchema });
+
+/**
  * List a directory. Needs the `files` permission on Appareils + agent online.
- * The listing arrives as a
- * `device.filesListing` push event keyed by `opId` (the caller must be subscribed).
+ * The `FileListing` streams back on the channel.
  */
 export const agentFilesList = {
     command: 'agent.filesList' as const,
-    input: z.object({ deviceId, opId, path }),
-    output: z.object({ ok: z.boolean() })
+    input: fileChannelInput,
+    output: fileChannelOutput
 };
 
 /**
  * Analyse a directory's recursive disk usage (ncdu-style): the total size of each
- * immediate child. Result arrives as a `device.filesUsage` push event.
+ * immediate child, as `FileUsageEntry` rows streamed back on the channel.
  */
 export const agentFilesAnalyze = {
     command: 'agent.filesAnalyze' as const,
-    input: z.object({ deviceId, opId, path }),
-    output: z.object({ ok: z.boolean() })
+    input: fileChannelInput,
+    output: fileChannelOutput
 };
 
 /**
  * Recursively search a directory with an advanced filter (name/extension/content,
- * date & size windows). Matches arrive as a `device.filesMatches` push event.
+ * date & size windows). The filter is the sealed payload of `opening`; the
+ * `FileSearchResult` streams back on the channel.
  */
 export const agentFilesSearch = {
     command: 'agent.filesSearch' as const,
-    input: z.object({ deviceId, opId, path, filter: fileSearchFilterSchema }),
-    output: z.object({ ok: z.boolean() })
+    input: fileChannelInput,
+    output: fileChannelOutput
 };
 
 /**
@@ -301,30 +316,24 @@ export const agentFilesMutate = {
 };
 
 /**
- * Download a file. Bytes stream back as `device.filesChunk` push events keyed by
- * `opId` (base64, the last with `done: true`); the client reassembles them.
+ * Download a file, or a directory as a `.tar.gz` built on the fly. The bytes
+ * stream back on the channel; a stream that never got its end was cut short.
  */
 export const agentFilesDownload = {
     command: 'agent.filesDownload' as const,
-    input: z.object({ deviceId, opId, path }),
-    output: z.object({ ok: z.boolean() })
+    input: fileChannelInput,
+    output: fileChannelOutput
 };
 
 /**
- * Upload one chunk of a file at `offset` (0 truncates/creates it). The completion
- * (on `done`) arrives as a `device.filesOp` push event (op `upload`).
+ * Write a file at `path` from the bytes the caller streams on the channel. The
+ * device puts it in place once the stream ended whole, and its verdict streams
+ * back.
  */
-export const agentFilesUpload = {
-    command: 'agent.filesUpload' as const,
-    input: z.object({
-        deviceId,
-        opId,
-        path,
-        offset: z.number().int().nonnegative(),
-        data: z.string().max(1_400_000),
-        done: z.boolean()
-    }),
-    output: z.object({ ok: z.boolean() })
+export const agentFilesPut = {
+    command: 'agent.filesPut' as const,
+    input: fileChannelInput,
+    output: fileChannelOutput
 };
 
 export const agentCommands = [
@@ -351,5 +360,5 @@ export const agentCommands = [
     agentFilesSearch,
     agentFilesMutate,
     agentFilesDownload,
-    agentFilesUpload
+    agentFilesPut
 ] as const;

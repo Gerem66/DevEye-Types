@@ -33,13 +33,7 @@ import {
     channelIdSchema
 } from './channel';
 import { pathExclusionSchema } from '../domain/pathExclusions';
-import {
-    fileListingSchema,
-    fileMatchSchema,
-    fileMutateOpSchema,
-    fileSearchFilterSchema,
-    fileUsageEntrySchema
-} from '../domain/deviceFiles';
+import { fileMutateOpSchema } from '../domain/deviceFiles';
 import {
     deviceLogAnchorSchema,
     deviceLogFilterSchema,
@@ -285,36 +279,6 @@ export const agentLogLinesPayloadSchema = z.object({
     error: z.string().max(500).optional()
 });
 
-/** Agent → server: a directory listing (reply to `files.list`). */
-export const AGENT_FILES_LISTING = 'files.listing' as const;
-export const agentFilesListingPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    opId: z.string().max(64),
-    listing: fileListingSchema.nullable(),
-    /** Set when the directory couldn't be read. */
-    error: z.string().max(500).optional()
-});
-
-/** Agent → server: recursive usage of a directory's children (reply to `files.analyze`). */
-export const AGENT_FILES_USAGE = 'files.usage' as const;
-export const agentFilesUsagePayloadSchema = z.object({
-    deviceId: z.uuid(),
-    opId: z.string().max(64),
-    entries: z.array(fileUsageEntrySchema),
-    error: z.string().max(500).optional()
-});
-
-/** Agent → server: search hits (reply to `files.search`). */
-export const AGENT_FILES_MATCHES = 'files.matches' as const;
-export const agentFilesMatchesPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    opId: z.string().max(64),
-    matches: z.array(fileMatchSchema),
-    /** True when the result was capped (more hits exist). */
-    truncated: z.boolean(),
-    error: z.string().max(500).optional()
-});
-
 /** Agent → server: outcome of a `files.mutate` (delete/mkdir/rename) or an upload. */
 export const AGENT_FILES_OP_RESULT = 'files.opResult' as const;
 export const agentFilesOpResultPayloadSchema = z.object({
@@ -323,19 +287,6 @@ export const agentFilesOpResultPayloadSchema = z.object({
     /** The operation label (a mutate op, or `upload`). */
     op: z.string().max(32),
     ok: z.boolean(),
-    error: z.string().max(500).optional()
-});
-
-/** Agent → server: one chunk of a downloaded file (`data` base64; last has `done`). */
-export const AGENT_FILES_CHUNK = 'files.chunk' as const;
-export const agentFilesChunkPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    opId: z.string().max(64),
-    /** Base64 of the raw file bytes for this chunk (empty on the terminal frame). */
-    data: z.string().max(1_400_000),
-    /** True on the final chunk. */
-    done: z.boolean(),
-    /** Set on the final chunk when the download failed. */
     error: z.string().max(500).optional()
 });
 
@@ -737,24 +688,8 @@ export const agentClientMessageSchema = z.discriminatedUnion('command', [
         payload: agentChanClosedPayloadSchema
     }),
     z.object({
-        command: z.literal(AGENT_FILES_LISTING),
-        payload: agentFilesListingPayloadSchema
-    }),
-    z.object({
-        command: z.literal(AGENT_FILES_USAGE),
-        payload: agentFilesUsagePayloadSchema
-    }),
-    z.object({
-        command: z.literal(AGENT_FILES_MATCHES),
-        payload: agentFilesMatchesPayloadSchema
-    }),
-    z.object({
         command: z.literal(AGENT_FILES_OP_RESULT),
         payload: agentFilesOpResultPayloadSchema
-    }),
-    z.object({
-        command: z.literal(AGENT_FILES_CHUNK),
-        payload: agentFilesChunkPayloadSchema
     }),
     z.object({
         command: z.literal(AGENT_FILES_ARCHIVE_CHUNK),
@@ -973,23 +908,35 @@ export type AgentTermOpenPayload = z.infer<typeof agentTermOpenPayloadSchema>;
 const filesOpId = z.string().max(64);
 const filesPath = z.string().min(1).max(4096);
 
-/** List a directory (replies `files.listing`). */
+/**
+ * What a file order from a browser carries: it opens an encrypted channel
+ * (`protocol/channel.ts`), and what the device reads or writes travels sealed
+ * on it. The path stays in clear, for the device's policy and the audit log,
+ * and is bound to the handshake (`fileClearFields`). The agent answers
+ * `chan.accept`, or `chan.closed` with its reason.
+ */
+const fileChannelOrder = z.object({
+    channelId: channelIdSchema,
+    path: filesPath,
+    /** The browser's opening message. */
+    opening: channelHandshakeSchema
+});
+/** What an agent that serves its file orders over a channel declares in `report.agent.probes`. */
+export const AGENT_FILES_CHANNEL_PROBE = 'filesChannel';
+
+/** List a directory: the `FileListing` streams back sealed. */
 export const AGENT_FILES_LIST = 'files.list' as const;
-export const agentFilesListPayloadSchema = z.object({ opId: filesOpId, path: filesPath });
+export const agentFilesListPayloadSchema = fileChannelOrder;
 export type AgentFilesListPayload = z.infer<typeof agentFilesListPayloadSchema>;
 
-/** Analyse recursive disk usage of a directory's children (replies `files.usage`). */
+/** Analyse recursive disk usage of a directory's children: the entries stream back sealed. */
 export const AGENT_FILES_ANALYZE = 'files.analyze' as const;
-export const agentFilesAnalyzePayloadSchema = z.object({ opId: filesOpId, path: filesPath });
+export const agentFilesAnalyzePayloadSchema = fileChannelOrder;
 export type AgentFilesAnalyzePayload = z.infer<typeof agentFilesAnalyzePayloadSchema>;
 
-/** Recursively search a directory (replies `files.matches`). */
+/** Recursively search a directory: the filter is the opening's sealed payload, the hits stream back sealed. */
 export const AGENT_FILES_SEARCH = 'files.search' as const;
-export const agentFilesSearchPayloadSchema = z.object({
-    opId: filesOpId,
-    path: filesPath,
-    filter: fileSearchFilterSchema
-});
+export const agentFilesSearchPayloadSchema = fileChannelOrder;
 export type AgentFilesSearchPayload = z.infer<typeof agentFilesSearchPayloadSchema>;
 
 /** Mutate the filesystem: delete / mkdir / rename (replies `files.opResult`). */
@@ -1002,12 +949,24 @@ export const agentFilesMutatePayloadSchema = z.object({
 });
 export type AgentFilesMutatePayload = z.infer<typeof agentFilesMutatePayloadSchema>;
 
-/** Download a file (streams `files.chunk`). */
+/** Download a file, or a directory as a `.tar.gz` built on the fly: the bytes stream back sealed. */
 export const AGENT_FILES_DOWNLOAD = 'files.download' as const;
-export const agentFilesDownloadPayloadSchema = z.object({ opId: filesOpId, path: filesPath });
+export const agentFilesDownloadPayloadSchema = fileChannelOrder;
 export type AgentFilesDownloadPayload = z.infer<typeof agentFilesDownloadPayloadSchema>;
 
-/** Upload one chunk of a file at `offset` (replies `files.opResult` when `done`). */
+/**
+ * Write a file the browser streams sealed. The device writes beside the
+ * destination and puts the file in place once the stream ended whole: one cut
+ * short leaves the destination as it was. Its verdict streams back sealed.
+ */
+export const AGENT_FILES_PUT = 'files.put' as const;
+export const agentFilesPutPayloadSchema = fileChannelOrder;
+export type AgentFilesPutPayload = z.infer<typeof agentFilesPutPayloadSchema>;
+
+/**
+ * Upload one chunk of a file at `offset` (replies `files.opResult` when `done`).
+ * In clear: for what the server itself writes on a device (a backup).
+ */
 export const AGENT_FILES_UPLOAD = 'files.upload' as const;
 export const agentFilesUploadPayloadSchema = z.object({
     opId: filesOpId,
@@ -1502,6 +1461,10 @@ export const agentServerMessageSchema = z.discriminatedUnion('command', [
         payload: agentFilesDownloadPayloadSchema
     }),
     z.object({
+        command: z.literal(AGENT_FILES_PUT),
+        payload: agentFilesPutPayloadSchema
+    }),
+    z.object({
         command: z.literal(AGENT_FILES_UPLOAD),
         payload: agentFilesUploadPayloadSchema
     }),
@@ -1593,9 +1556,13 @@ export type OrderSignature = z.infer<typeof orderSignatureSchema>;
  */
 export const SIGNED_AGENT_COMMANDS: ReadonlySet<string> = new Set([
     AGENT_TERM_OPEN,
+    AGENT_FILES_LIST,
+    AGENT_FILES_ANALYZE,
+    AGENT_FILES_SEARCH,
     AGENT_FILES_MUTATE,
     AGENT_FILES_UPLOAD,
     AGENT_FILES_DOWNLOAD,
+    AGENT_FILES_PUT,
     AGENT_FILES_ARCHIVE,
     AGENT_SYNC_CONFIG,
     AGENT_SYNC_SCAN,
@@ -1649,12 +1616,8 @@ export const DEVICE_DOCKER_DONE_EVENT = 'device.dockerDone' as const;
 /** Device log sources inventory + queried log lines, fanned to subscribers. */
 export const DEVICE_LOG_SOURCES_EVENT = 'device.logSources' as const;
 export const DEVICE_LOG_LINES_EVENT = 'device.logLines' as const;
-/** File explorer results (listing, usage, search hits, mutation outcome). */
-export const DEVICE_FILES_LISTING_EVENT = 'device.filesListing' as const;
-export const DEVICE_FILES_USAGE_EVENT = 'device.filesUsage' as const;
-export const DEVICE_FILES_MATCHES_EVENT = 'device.filesMatches' as const;
+/** The outcome of a file mutation asked from a browser. */
 export const DEVICE_FILES_OP_EVENT = 'device.filesOp' as const;
-export const DEVICE_FILES_CHUNK_EVENT = 'device.filesChunk' as const;
 /** CloudSync : progression de session, état agrégé d'un partage, et chunks de téléchargement. */
 export const CLOUD_SYNC_PROGRESS_EVENT = 'cloudSync.progress' as const;
 export const CLOUD_SYNC_STATE_EVENT = 'cloudSync.state' as const;
@@ -1694,11 +1657,7 @@ export const deviceDockerProgressPushSchema = agentDockerProgressPayloadSchema;
 export const deviceDockerDonePushSchema = agentDockerDonePayloadSchema;
 export const deviceLogSourcesPushSchema = agentLogSourcesResultPayloadSchema;
 export const deviceLogLinesPushSchema = agentLogLinesPayloadSchema;
-export const deviceFilesListingPushSchema = agentFilesListingPayloadSchema;
-export const deviceFilesUsagePushSchema = agentFilesUsagePayloadSchema;
-export const deviceFilesMatchesPushSchema = agentFilesMatchesPayloadSchema;
 export const deviceFilesOpPushSchema = agentFilesOpResultPayloadSchema;
-export const deviceFilesChunkPushSchema = agentFilesChunkPayloadSchema;
 
 /** Push CloudSync : abonnement par partage (pas par appareil). */
 export const cloudSyncProgressPushSchema = cloudSyncProgressSchema;
@@ -1729,11 +1688,7 @@ export type DevicePowerPush = z.infer<typeof devicePowerPushSchema>;
 export type DeviceServicePush = z.infer<typeof deviceServicePushSchema>;
 export type DeviceLogSourcesPush = z.infer<typeof deviceLogSourcesPushSchema>;
 export type DeviceLogLinesPush = z.infer<typeof deviceLogLinesPushSchema>;
-export type DeviceFilesListingPush = z.infer<typeof deviceFilesListingPushSchema>;
-export type DeviceFilesUsagePush = z.infer<typeof deviceFilesUsagePushSchema>;
-export type DeviceFilesMatchesPush = z.infer<typeof deviceFilesMatchesPushSchema>;
 export type DeviceFilesOpPush = z.infer<typeof deviceFilesOpPushSchema>;
-export type DeviceFilesChunkPush = z.infer<typeof deviceFilesChunkPushSchema>;
 
 export const metricsPushSchema = z.object({
     deviceId: z.uuid(),

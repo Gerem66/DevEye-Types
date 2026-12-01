@@ -29,6 +29,10 @@ declare module 'deveye-sdk-client' {
         FeatureAccess,
         FeatureDomain,
         FeatureId,
+        FileListing,
+        FileSearchFilter,
+        FileSearchResult,
+        FileUsageEntry,
         LiveCursor,
         MinimalUser,
         PathExclusionKind,
@@ -1234,6 +1238,11 @@ declare module 'deveye-sdk-client' {
         /** The order the opening command has the server sign for the device, `term.open`. */
         kind: string;
         /**
+         * What the request tells the device without the server reading it (a
+         * search's filter): sealed in the opening message.
+         */
+        payload?: Uint8Array;
+        /**
          * The fields of the request that travel in clear, in the order their
          * kind fixes (`terminalClearFields`): the handshake is bound to them, and
          * fails when the server hands the device other values.
@@ -1254,8 +1263,12 @@ declare module 'deveye-sdk-client' {
         onClose(error: string | null): void;
     }
     export interface AgentChannel {
-        /** Seals and sends one message; waits for a credit when none is left. Rejects once the channel is closed. */
-        send(plain: Uint8Array): Promise<void>;
+        /**
+         * Seals and sends one message; waits for a credit when none is left.
+         * `last`: this end sends nothing after it. Rejects once the channel is
+         * closed.
+         */
+        send(plain: Uint8Array, last?: boolean): Promise<void>;
         /** Closes the channel: the device stops what it ran for it. */
         close(): void;
     }
@@ -1268,6 +1281,36 @@ declare module 'deveye-sdk-client' {
      * does not come from that key; otherwise with the opening command's error.
      */
     export function openAgentChannel(request: AgentChannelRequest): Promise<AgentChannel>;
+    /** What a transfer over a device's channel may be given. */
+    export interface TransferOptions {
+        /** Bytes through so far, and the total when it is known (an upload). */
+        onProgress?(done: number, total: number | null): void;
+        /** Aborting it closes the channel: the device stops, and nothing is put in place. */
+        signal?: AbortSignal;
+    }
+    /**
+     * A device's files over an encrypted channel to its agent, one channel per
+     * call: what the machine reads or receives is sealed, the server sees the
+     * path only. Each needs the `files` permission on Appareils and rejects
+     * like a command; what the device says went wrong on its side (rights, a
+     * missing path) rejects with `conflict`, and so does a transfer cut short.
+     */
+    export const deviceFiles: {
+        /** The content of a folder. */
+        list(deviceId: string, path: string): Promise<FileListing>;
+        /** The weight of each child of a folder, subfolders included. */
+        analyze(deviceId: string, path: string): Promise<FileUsageEntry[]>;
+        /** A search under a folder. The filter travels sealed. */
+        search(deviceId: string, path: string, filter: FileSearchFilter): Promise<FileSearchResult>;
+        /** A file, or a folder as a `.tar.gz` the device builds on the fly. */
+        download(deviceId: string, path: string, options?: TransferOptions): Promise<Blob>;
+        /**
+         * Writes `file` at `path`, read slice by slice. The device puts it in
+         * place once it has it all: an upload cut short leaves the destination
+         * as it was.
+         */
+        put(deviceId: string, path: string, file: Blob, options?: TransferOptions): Promise<void>;
+    };
     /**
      * The discreet mention of what travels encrypted all the way to a device,
      * for the screen that opens a channel to its agent: a lock, the words, and

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import type { Bytes } from '../crypto/bytes';
+import { fileMatchSchema } from '../domain/deviceFiles';
 
 /**
  * The transport of an encrypted channel between a browser and a device's
@@ -173,3 +174,64 @@ export const terminalMessage = {
         }
     }
 };
+
+/**
+ * What a transfer's channel carries (a folder listing, a search, a file), in
+ * either direction. The first byte of a frame says what follows: `0` then a
+ * piece of the body, in order; `1` then how the stream ended (JSON,
+ * `StreamEnd`), always in the last frame of its direction. A body that never
+ * got its end was cut short.
+ *
+ * The body of a `files.list` is a `FileListing` in JSON, that of a
+ * `files.analyze` an array of `FileUsageEntry`, that of a `files.search` a
+ * `FileSearchResult`, and that of a `files.download` or a `files.put` the
+ * bytes of the file. A search's filter travels sealed, as the payload of the
+ * opening message.
+ */
+const STREAM_PIECE = 0;
+const STREAM_END = 1;
+
+/** The most bytes of a body one frame carries. */
+export const STREAM_PIECE_BYTES = CHANNEL_FRAME_BYTES - 1;
+
+export const streamEndSchema = z.object({
+    /** Why the stream did not end well; absent when it did. */
+    error: z.string().max(500).optional()
+});
+export type StreamEnd = z.infer<typeof streamEndSchema>;
+
+export type StreamMessage = { kind: 'piece'; bytes: Bytes } | { kind: 'end'; end: StreamEnd };
+
+export const streamMessage = {
+    piece: (bytes: Uint8Array): Bytes => tagged(STREAM_PIECE, bytes),
+    end: (end: StreamEnd = {}): Bytes =>
+        tagged(STREAM_END, new TextEncoder().encode(JSON.stringify(end))),
+
+    /** `null`: not a message a stream knows. */
+    read(plain: Uint8Array): StreamMessage | null {
+        if (plain.length === 0) return null;
+        if (plain[0] === STREAM_PIECE) return { kind: 'piece', bytes: plain.slice(1) };
+        if (plain[0] !== STREAM_END) return null;
+        try {
+            const end = streamEndSchema.safeParse(
+                JSON.parse(new TextDecoder().decode(plain.subarray(1)))
+            );
+            return end.success ? { kind: 'end', end: end.data } : null;
+        } catch {
+            return null;
+        }
+    }
+};
+
+/** The fields of a file order that travel in clear, in the order the handshake binds them. */
+export function fileClearFields(order: { path: string }): string[] {
+    return [order.path];
+}
+
+/** The body a `files.search` streams back. */
+export const fileSearchResultSchema = z.object({
+    matches: z.array(fileMatchSchema),
+    /** True when the result was capped (more hits exist). */
+    truncated: z.boolean()
+});
+export type FileSearchResult = z.infer<typeof fileSearchResultSchema>;

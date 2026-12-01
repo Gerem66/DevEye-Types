@@ -8,6 +8,10 @@ import {
     chanDataSchema,
     CHANNEL_FRAME_BYTES,
     CHANNEL_WINDOW,
+    fileClearFields,
+    fileSearchResultSchema,
+    STREAM_PIECE_BYTES,
+    streamMessage,
     TERMINAL_PIECE_BYTES,
     terminalClearFields,
     terminalMessage
@@ -121,5 +125,46 @@ describe('padded base64', () => {
         for (const text of ['AB==', 'AA', 'AA=', 'A-==', 'AA==AA==', ' AA==', 'AAA']) {
             assert.equal(fromBase64(text), null, text);
         }
+    });
+});
+
+describe('what a transfer says over its channel', () => {
+    it('binds the path, and reads back its pieces and its end', () => {
+        assert.deepEqual(fileClearFields({ path: '/home/léa/été 2026' }), ['/home/léa/été 2026']);
+        const piece = streamMessage.piece(Uint8Array.of(0, 1, 255));
+        assert.deepEqual(streamMessage.read(piece), {
+            kind: 'piece',
+            bytes: Uint8Array.of(0, 1, 255)
+        });
+        assert.deepEqual(streamMessage.read(streamMessage.piece(new Uint8Array(0))), {
+            kind: 'piece',
+            bytes: new Uint8Array(0)
+        });
+        assert.deepEqual(streamMessage.read(streamMessage.end()), { kind: 'end', end: {} });
+        assert.deepEqual(streamMessage.read(streamMessage.end({ error: 'Permission denied' })), {
+            kind: 'end',
+            end: { error: 'Permission denied' }
+        });
+        assert.equal(
+            streamMessage.piece(new Uint8Array(STREAM_PIECE_BYTES)).length,
+            CHANNEL_FRAME_BYTES
+        );
+    });
+
+    it('knows no other message', () => {
+        assert.equal(streamMessage.read(new Uint8Array(0)), null);
+        assert.equal(streamMessage.read(Uint8Array.of(2)), null);
+        assert.equal(streamMessage.read(Uint8Array.of(1, 123)), null, 'an end that is not JSON');
+        const wrong = new Uint8Array([1, ...utf8(JSON.stringify({ error: 7 }))]);
+        assert.equal(streamMessage.read(wrong), null, 'an end of another shape');
+    });
+
+    it('takes a search result in the shape the device streams', () => {
+        const hit = { path: '/etc/hosts', name: 'hosts', kind: 'file', size: 12, mtime: null };
+        assert.ok(fileSearchResultSchema.safeParse({ matches: [hit], truncated: false }).success);
+        assert.ok(
+            !fileSearchResultSchema.safeParse({ matches: [] }).success,
+            'truncated is required'
+        );
     });
 });

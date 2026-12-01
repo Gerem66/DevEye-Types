@@ -575,6 +575,7 @@ declare module 'deveye-sdk-client' {
         | 'passwordEncryption'
         | 'browserEncryption'
         | 'deviceKey'
+        | 'deviceChannel'
         | 'encryption'
         | 'twoFactor'
         | 'webhook'
@@ -1267,6 +1268,14 @@ declare module 'deveye-sdk-client' {
      * does not come from that key; otherwise with the opening command's error.
      */
     export function openAgentChannel(request: AgentChannelRequest): Promise<AgentChannel>;
+    /**
+     * The discreet mention of what travels encrypted all the way to a device,
+     * for the screen that opens a channel to its agent: a lock, the words, and
+     * what this browser knows of the device's key (not compared yet, or
+     * changed), since the guarantee rests on it. Renders nothing while the key
+     * is read, nor when the agent never announced one.
+     */
+    export const DeviceChannelNote: ComponentType<{ deviceId: string; className?: string }>;
     /**
      * Put it where something is about to be sealed for a device: the key's
      * fingerprint, what this browser knows of it, and the "I compared it on the

@@ -39,10 +39,19 @@ function field(bytes: Uint8Array): Bytes {
 }
 
 /**
+ * The fields of a request that travel in clear, as the handshake binds them:
+ * each as text with its length before it, in the order its kind fixes. Both
+ * ends build it from the values they act on, so a relay that hands the device
+ * other values than the browser sent makes the handshake fail.
+ */
+export function channelClear(fields: readonly string[]): Bytes {
+    return concat(...fields.map((value) => field(utf8(value))));
+}
+
+/**
  * What both ends bind the handshake to: the device, the channel, the kind of
- * request and its fields that travel in clear. `clear` is those fields as the
- * very bytes that were sent, never a re-encoding of them. A relay that
- * rewrites any of it makes the handshake fail.
+ * request (the order that opens it) and its fields that travel in clear
+ * (`channelClear`). A relay that rewrites any of it makes the handshake fail.
  */
 export function channelPrologue(parts: {
     deviceId: string;

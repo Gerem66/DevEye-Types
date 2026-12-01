@@ -16,6 +16,22 @@ import {
     syncShareStatusSchema
 } from '../domain/syncProtocol';
 import { devicePublicKeySchema } from '../domain/device';
+import {
+    agentChanAcceptPayloadSchema,
+    agentChanClosedPayloadSchema,
+    agentChanCreditPayloadSchema,
+    agentChanDataPayloadSchema,
+    CHAN_ACCEPT,
+    CHAN_CLOSE,
+    CHAN_CLOSED,
+    CHAN_CREDIT,
+    CHAN_DATA,
+    chanCloseSchema,
+    chanCreditSchema,
+    chanDataSchema,
+    channelHandshakeSchema,
+    channelIdSchema
+} from './channel';
 import { pathExclusionSchema } from '../domain/pathExclusions';
 import {
     fileListingSchema,
@@ -267,32 +283,6 @@ export const agentLogLinesPayloadSchema = z.object({
     done: z.boolean(),
     /** Set on the final chunk when the query failed. */
     error: z.string().max(500).optional()
-});
-
-/** Base64-encoded terminal payload (raw PTY bytes), capped per frame (~1.5 MB). */
-const terminalDataSchema = z.string().max(2_000_000);
-
-/** Agent → server: a chunk of PTY output for one terminal session. */
-export const AGENT_TERM_OUTPUT = 'term.output' as const;
-
-export const agentTermOutputPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    /** Client-generated session id (echoed from `term.open`). */
-    sessionId: z.string().max(64),
-    /** Base64 of the raw PTY output bytes. */
-    data: terminalDataSchema
-});
-
-/** Agent → server: a terminal session ended (shell exited, killed, or open failed). */
-export const AGENT_TERM_EXIT = 'term.exit' as const;
-
-export const agentTermExitPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    sessionId: z.string().max(64),
-    /** Process exit code when known. */
-    code: z.number().int().nullable().optional(),
-    /** Reason when the session ended on an error (e.g. the shell couldn't spawn). */
-    error: z.string().max(255).optional()
 });
 
 /** Agent → server: a directory listing (reply to `files.list`). */
@@ -731,12 +721,20 @@ export const agentClientMessageSchema = z.discriminatedUnion('command', [
         payload: agentLogLinesPayloadSchema
     }),
     z.object({
-        command: z.literal(AGENT_TERM_OUTPUT),
-        payload: agentTermOutputPayloadSchema
+        command: z.literal(CHAN_ACCEPT),
+        payload: agentChanAcceptPayloadSchema
     }),
     z.object({
-        command: z.literal(AGENT_TERM_EXIT),
-        payload: agentTermExitPayloadSchema
+        command: z.literal(CHAN_DATA),
+        payload: agentChanDataPayloadSchema
+    }),
+    z.object({
+        command: z.literal(CHAN_CREDIT),
+        payload: agentChanCreditPayloadSchema
+    }),
+    z.object({
+        command: z.literal(CHAN_CLOSED),
+        payload: agentChanClosedPayloadSchema
     }),
     z.object({
         command: z.literal(AGENT_FILES_LISTING),
@@ -951,38 +949,26 @@ export type AgentLogQueryPayload = z.infer<typeof agentLogQueryPayloadSchema>;
 const terminalCols = z.number().int().min(1).max(2000);
 const terminalRows = z.number().int().min(1).max(2000);
 
-/** Open an interactive PTY session. `user`, when set, runs the shell under that
- * account (`su -l`); omitted → the account the agent runs as. */
+/**
+ * Open an interactive PTY session over an encrypted channel (`protocol/channel.ts`):
+ * what is typed, what the shell writes, a resize and the end travel sealed.
+ * `user`, when set, runs the shell under that account (`su -l`); omitted → the
+ * account the agent runs as. The agent answers `chan.accept`, or `chan.closed`
+ * with its reason. The size and the account travel in clear and are bound to
+ * the handshake (`terminalClearFields`).
+ */
 export const AGENT_TERM_OPEN = 'term.open' as const;
+/** What an agent that opens its terminals over a channel declares in `report.agent.probes`. */
+export const AGENT_TERM_CHANNEL_PROBE = 'termChannel';
 export const agentTermOpenPayloadSchema = z.object({
-    sessionId: z.string().max(64),
+    channelId: channelIdSchema,
     cols: terminalCols,
     rows: terminalRows,
-    user: z.string().max(32).optional()
+    user: z.string().max(32).optional(),
+    /** The browser's opening message. */
+    opening: channelHandshakeSchema
 });
 export type AgentTermOpenPayload = z.infer<typeof agentTermOpenPayloadSchema>;
-
-/** Write input (keystrokes) to a session's PTY. `data` is base64 of raw bytes. */
-export const AGENT_TERM_INPUT = 'term.input' as const;
-export const agentTermInputPayloadSchema = z.object({
-    sessionId: z.string().max(64),
-    data: terminalDataSchema
-});
-export type AgentTermInputPayload = z.infer<typeof agentTermInputPayloadSchema>;
-
-/** Resize a session's PTY to match the client terminal. */
-export const AGENT_TERM_RESIZE = 'term.resize' as const;
-export const agentTermResizePayloadSchema = z.object({
-    sessionId: z.string().max(64),
-    cols: terminalCols,
-    rows: terminalRows
-});
-export type AgentTermResizePayload = z.infer<typeof agentTermResizePayloadSchema>;
-
-/** Close a session: kill the shell and free the PTY. */
-export const AGENT_TERM_CLOSE = 'term.close' as const;
-export const agentTermClosePayloadSchema = z.object({ sessionId: z.string().max(64) });
-export type AgentTermClosePayload = z.infer<typeof agentTermClosePayloadSchema>;
 
 const filesOpId = z.string().max(64);
 const filesPath = z.string().min(1).max(4096);
@@ -1484,16 +1470,16 @@ export const agentServerMessageSchema = z.discriminatedUnion('command', [
         payload: agentTermOpenPayloadSchema
     }),
     z.object({
-        command: z.literal(AGENT_TERM_INPUT),
-        payload: agentTermInputPayloadSchema
+        command: z.literal(CHAN_DATA),
+        payload: chanDataSchema
     }),
     z.object({
-        command: z.literal(AGENT_TERM_RESIZE),
-        payload: agentTermResizePayloadSchema
+        command: z.literal(CHAN_CREDIT),
+        payload: chanCreditSchema
     }),
     z.object({
-        command: z.literal(AGENT_TERM_CLOSE),
-        payload: agentTermClosePayloadSchema
+        command: z.literal(CHAN_CLOSE),
+        payload: chanCloseSchema
     }),
     z.object({
         command: z.literal(AGENT_FILES_LIST),
@@ -1663,9 +1649,6 @@ export const DEVICE_DOCKER_DONE_EVENT = 'device.dockerDone' as const;
 /** Device log sources inventory + queried log lines, fanned to subscribers. */
 export const DEVICE_LOG_SOURCES_EVENT = 'device.logSources' as const;
 export const DEVICE_LOG_LINES_EVENT = 'device.logLines' as const;
-/** Terminal session PTY output + session-end, fanned to subscribers. */
-export const DEVICE_TERM_OUTPUT_EVENT = 'device.termOutput' as const;
-export const DEVICE_TERM_EXIT_EVENT = 'device.termExit' as const;
 /** File explorer results (listing, usage, search hits, mutation outcome). */
 export const DEVICE_FILES_LISTING_EVENT = 'device.filesListing' as const;
 export const DEVICE_FILES_USAGE_EVENT = 'device.filesUsage' as const;
@@ -1711,8 +1694,6 @@ export const deviceDockerProgressPushSchema = agentDockerProgressPayloadSchema;
 export const deviceDockerDonePushSchema = agentDockerDonePayloadSchema;
 export const deviceLogSourcesPushSchema = agentLogSourcesResultPayloadSchema;
 export const deviceLogLinesPushSchema = agentLogLinesPayloadSchema;
-export const deviceTermOutputPushSchema = agentTermOutputPayloadSchema;
-export const deviceTermExitPushSchema = agentTermExitPayloadSchema;
 export const deviceFilesListingPushSchema = agentFilesListingPayloadSchema;
 export const deviceFilesUsagePushSchema = agentFilesUsagePayloadSchema;
 export const deviceFilesMatchesPushSchema = agentFilesMatchesPayloadSchema;
@@ -1748,8 +1729,6 @@ export type DevicePowerPush = z.infer<typeof devicePowerPushSchema>;
 export type DeviceServicePush = z.infer<typeof deviceServicePushSchema>;
 export type DeviceLogSourcesPush = z.infer<typeof deviceLogSourcesPushSchema>;
 export type DeviceLogLinesPush = z.infer<typeof deviceLogLinesPushSchema>;
-export type DeviceTermOutputPush = z.infer<typeof deviceTermOutputPushSchema>;
-export type DeviceTermExitPush = z.infer<typeof deviceTermExitPushSchema>;
 export type DeviceFilesListingPush = z.infer<typeof deviceFilesListingPushSchema>;
 export type DeviceFilesUsagePush = z.infer<typeof deviceFilesUsagePushSchema>;
 export type DeviceFilesMatchesPush = z.infer<typeof deviceFilesMatchesPushSchema>;

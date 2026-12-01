@@ -10,6 +10,7 @@ import {
 } from '../domain/deviceLogs';
 import { packageManagerIdSchema } from '../domain/packages';
 import { agentLifecycleActionSchema, agentPowerActionSchema } from '../protocol/agent';
+import { channelHandshakeSchema, channelIdSchema } from '../protocol/channel';
 
 /**
  * Le transport des agents : les commandes WS qui relaient un ordre du
@@ -231,44 +232,27 @@ export const agentLogQuery = {
     output: z.object({ ok: z.boolean() })
 };
 
-const sessionId = z.string().min(1).max(64);
 const cols = z.number().int().min(1).max(2000);
 const rows = z.number().int().min(1).max(2000);
-/** Base64-encoded terminal bytes, capped per frame (~1.5 MB). */
-const termData = z.string().max(2_000_000);
 /**
- * Open an interactive terminal (PTY) on the device. Needs the `terminal`
- * permission on Appareils + agent online.
- * `sessionId` is client-generated and ties every later input/resize/close and the
- * streamed `device.termOutput` / `device.termExit` push events together (the caller
- * must be subscribed). `user` runs the shell under that account (`su -l`); omitted
- * → the account the agent itself runs as.
+ * Open an interactive terminal (PTY) on the device, over an encrypted channel
+ * (`protocol/channel.ts`). Needs the `terminal` permission on Appareils + agent
+ * online. `channelId` is chosen by the caller and `opening` is its handshake
+ * message; the device's `answer` comes back, and everything after travels as
+ * `chan.data` frames the server cannot read. `user` runs the shell under that
+ * account (`su -l`); omitted → the account the agent itself runs as.
  */
 export const agentTermOpen = {
     command: 'agent.termOpen' as const,
-    input: z.object({ deviceId, sessionId, cols, rows, user: terminalUser.optional() }),
-    output: z.object({ ok: z.boolean() })
-};
-
-/** Send input (keystrokes / paste) to a terminal session. `data` is base64 bytes. */
-export const agentTermInput = {
-    command: 'agent.termInput' as const,
-    input: z.object({ deviceId, sessionId, data: termData }),
-    output: z.object({ ok: z.boolean() })
-};
-
-/** Resize a terminal session's PTY to match the client viewport. */
-export const agentTermResize = {
-    command: 'agent.termResize' as const,
-    input: z.object({ deviceId, sessionId, cols, rows }),
-    output: z.object({ ok: z.boolean() })
-};
-
-/** Close a terminal session (kills the shell and frees the PTY). */
-export const agentTermClose = {
-    command: 'agent.termClose' as const,
-    input: z.object({ deviceId, sessionId }),
-    output: z.object({ ok: z.boolean() })
+    input: z.object({
+        deviceId,
+        channelId: channelIdSchema,
+        cols,
+        rows,
+        user: terminalUser.optional(),
+        opening: channelHandshakeSchema
+    }),
+    output: z.object({ answer: channelHandshakeSchema })
 };
 
 /** Correlates a request to its streamed result (results carry no requestId). */
@@ -362,9 +346,6 @@ export const agentCommands = [
     agentLogSources,
     agentLogQuery,
     agentTermOpen,
-    agentTermInput,
-    agentTermResize,
-    agentTermClose,
     agentFilesList,
     agentFilesAnalyze,
     agentFilesSearch,

@@ -1227,6 +1227,46 @@ declare module 'deveye-sdk-client' {
      * substituted key hands the secret to whoever substituted it.
      */
     export function trustedDeviceKey(deviceId: string): Promise<string | null>;
+    /** What a module hands over to open an encrypted channel to a device's agent. */
+    export interface AgentChannelRequest {
+        deviceId: string;
+        /** The order the opening command has the server sign for the device, `term.open`. */
+        kind: string;
+        /**
+         * The fields of the request that travel in clear, in the order their
+         * kind fixes (`terminalClearFields`): the handshake is bound to them, and
+         * fails when the server hands the device other values.
+         */
+        clear: readonly string[];
+        /** Sends the opening command, and returns the device's answer. */
+        open(opening: { channelId: string; opening: string }): Promise<{ answer: string }>;
+        /**
+         * One message from the device, in the order it sealed them; `last`: it
+         * sends no more. The frame's credit goes back to the device when the
+         * returned promise settles: that is what slows it down.
+         */
+        onMessage(plain: Uint8Array, last: boolean): void | Promise<void>;
+        /**
+         * The channel closed without `close()` asking for it. `error` is null
+         * when the device had sent its last message.
+         */
+        onClose(error: string | null): void;
+    }
+    export interface AgentChannel {
+        /** Seals and sends one message; waits for a credit when none is left. Rejects once the channel is closed. */
+        send(plain: Uint8Array): Promise<void>;
+        /** Closes the channel: the device stops what it ran for it. */
+        close(): void;
+    }
+    /**
+     * Opens an encrypted channel to a device's agent: what travels on it is
+     * sealed here and on the machine, and the server relays it unread. The
+     * key aimed at is the one this browser remembers for the device
+     * (`trustedDeviceKey`). Rejects with `conflict` while that key changed and
+     * nobody confirmed it, when the agent announced none, and when the answer
+     * does not come from that key; otherwise with the opening command's error.
+     */
+    export function openAgentChannel(request: AgentChannelRequest): Promise<AgentChannel>;
     /**
      * Put it where something is about to be sealed for a device: the key's
      * fingerprint, what this browser knows of it, and the "I compared it on the

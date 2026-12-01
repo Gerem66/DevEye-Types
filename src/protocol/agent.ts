@@ -35,12 +35,6 @@ import {
 import { pathExclusionSchema } from '../domain/pathExclusions';
 import { fileMutateOpSchema } from '../domain/deviceFiles';
 import {
-    deviceLogAnchorSchema,
-    deviceLogFilterSchema,
-    deviceLogLineSchema,
-    deviceLogSourceSchema
-} from '../domain/deviceLogs';
-import {
     containerEngineSchema,
     dockerActionSchema,
     dockerInventorySchema,
@@ -255,28 +249,6 @@ export const agentPowerResultPayloadSchema = z.object({
     ok: z.boolean(),
     /** Why the action could not be carried out, when `!ok`. */
     error: z.string().max(255).optional()
-});
-
-/** Agent's reply to `log.sources`: the log sources discovered on the device. */
-export const AGENT_LOG_SOURCES_RESULT = 'log.sourcesResult' as const;
-
-export const agentLogSourcesResultPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    sources: z.array(deviceLogSourceSchema)
-});
-
-/** Agent's reply to `log.query`: a chunk of matched lines (last one `done: true`). */
-export const AGENT_LOG_LINES = 'log.lines' as const;
-
-export const agentLogLinesPayloadSchema = z.object({
-    deviceId: z.uuid(),
-    /** Correlates back to the originating `log.query` (echoed verbatim). */
-    queryId: z.string().max(64),
-    lines: z.array(deviceLogLineSchema),
-    /** True on the final chunk of this query. */
-    done: z.boolean(),
-    /** Set on the final chunk when the query failed. */
-    error: z.string().max(500).optional()
 });
 
 /** Agent → server: outcome of a `files.mutate` (delete/mkdir/rename) or an upload. */
@@ -664,14 +636,6 @@ export const agentClientMessageSchema = z.discriminatedUnion('command', [
         payload: agentDockerDonePayloadSchema
     }),
     z.object({
-        command: z.literal(AGENT_LOG_SOURCES_RESULT),
-        payload: agentLogSourcesResultPayloadSchema
-    }),
-    z.object({
-        command: z.literal(AGENT_LOG_LINES),
-        payload: agentLogLinesPayloadSchema
-    }),
-    z.object({
         command: z.literal(CHAN_ACCEPT),
         payload: agentChanAcceptPayloadSchema
     }),
@@ -865,20 +829,31 @@ export const AGENT_POWER = 'agent.power' as const;
 export const agentPowerPayloadSchema = z.object({ action: agentPowerActionSchema });
 export type AgentPowerPayload = z.infer<typeof agentPowerPayloadSchema>;
 
-/** Ask the agent to enumerate its log sources (`log.sourcesResult` carries them). */
-export const AGENT_LOG_SOURCES = 'log.sources' as const;
-
-/** Ask the agent to run one log query; results stream as `log.lines`. */
-export const AGENT_LOG_QUERY = 'log.query' as const;
-
-export const agentLogQueryPayloadSchema = z.object({
-    queryId: z.string().max(64),
-    sourceId: z.string().min(1).max(512),
-    filter: deviceLogFilterSchema.optional(),
-    limit: z.number().int().positive().optional(),
-    offset: z.number().int().nonnegative().optional(),
-    anchor: deviceLogAnchorSchema.optional()
+/**
+ * What a log order from a browser carries: it opens an encrypted channel
+ * (`protocol/channel.ts`) and nothing else travels in clear. The agent
+ * answers `chan.accept`, or `chan.closed` with its reason.
+ */
+const logChannelOrder = z.object({
+    channelId: channelIdSchema,
+    /** The browser's opening message. */
+    opening: channelHandshakeSchema
 });
+/** What an agent that serves its log orders over a channel declares in `report.agent.probes`. */
+export const AGENT_LOGS_CHANNEL_PROBE = 'logsChannel';
+
+/** Enumerate the device's log sources: the `DeviceLogSource` list streams back sealed. */
+export const AGENT_LOG_SOURCES = 'log.sources' as const;
+export const agentLogSourcesPayloadSchema = logChannelOrder;
+export type AgentLogSourcesPayload = z.infer<typeof agentLogSourcesPayloadSchema>;
+
+/**
+ * Run one log query. The query (`DeviceLogQuery`: source, filter, window) is
+ * the opening's sealed payload, and the `DeviceLogLine` page streams back
+ * sealed.
+ */
+export const AGENT_LOG_QUERY = 'log.query' as const;
+export const agentLogQueryPayloadSchema = logChannelOrder;
 export type AgentLogQueryPayload = z.infer<typeof agentLogQueryPayloadSchema>;
 
 const terminalCols = z.number().int().min(1).max(2000);
@@ -1418,7 +1393,7 @@ export const agentServerMessageSchema = z.discriminatedUnion('command', [
     }),
     z.object({
         command: z.literal(AGENT_LOG_SOURCES),
-        payload: z.object({})
+        payload: agentLogSourcesPayloadSchema
     }),
     z.object({
         command: z.literal(AGENT_LOG_QUERY),
@@ -1556,6 +1531,8 @@ export type OrderSignature = z.infer<typeof orderSignatureSchema>;
  */
 export const SIGNED_AGENT_COMMANDS: ReadonlySet<string> = new Set([
     AGENT_TERM_OPEN,
+    AGENT_LOG_SOURCES,
+    AGENT_LOG_QUERY,
     AGENT_FILES_LIST,
     AGENT_FILES_ANALYZE,
     AGENT_FILES_SEARCH,
@@ -1613,9 +1590,6 @@ export const DEVICE_DOCKER_INVENTORY_EVENT = 'device.dockerInventory' as const;
 export const DEVICE_DOCKER_STATS_EVENT = 'device.dockerStats' as const;
 export const DEVICE_DOCKER_PROGRESS_EVENT = 'device.dockerProgress' as const;
 export const DEVICE_DOCKER_DONE_EVENT = 'device.dockerDone' as const;
-/** Device log sources inventory + queried log lines, fanned to subscribers. */
-export const DEVICE_LOG_SOURCES_EVENT = 'device.logSources' as const;
-export const DEVICE_LOG_LINES_EVENT = 'device.logLines' as const;
 /** The outcome of a file mutation asked from a browser. */
 export const DEVICE_FILES_OP_EVENT = 'device.filesOp' as const;
 /** CloudSync : progression de session, état agrégé d'un partage, et chunks de téléchargement. */
@@ -1655,8 +1629,6 @@ export const deviceDockerInventoryPushSchema = agentDockerInventoryResultPayload
 export const deviceDockerStatsPushSchema = agentDockerStatsResultPayloadSchema;
 export const deviceDockerProgressPushSchema = agentDockerProgressPayloadSchema;
 export const deviceDockerDonePushSchema = agentDockerDonePayloadSchema;
-export const deviceLogSourcesPushSchema = agentLogSourcesResultPayloadSchema;
-export const deviceLogLinesPushSchema = agentLogLinesPayloadSchema;
 export const deviceFilesOpPushSchema = agentFilesOpResultPayloadSchema;
 
 /** Push CloudSync : abonnement par partage (pas par appareil). */
@@ -1686,8 +1658,6 @@ export type PackageProgressPush = z.infer<typeof packageProgressPushSchema>;
 export type PackageDonePush = z.infer<typeof packageDonePushSchema>;
 export type DevicePowerPush = z.infer<typeof devicePowerPushSchema>;
 export type DeviceServicePush = z.infer<typeof deviceServicePushSchema>;
-export type DeviceLogSourcesPush = z.infer<typeof deviceLogSourcesPushSchema>;
-export type DeviceLogLinesPush = z.infer<typeof deviceLogLinesPushSchema>;
 export type DeviceFilesOpPush = z.infer<typeof deviceFilesOpPushSchema>;
 
 export const metricsPushSchema = z.object({

@@ -26,6 +26,9 @@ declare module 'deveye-sdk-client' {
     } from 'react';
     import type {
         CommandTask,
+        DeviceLogLine,
+        DeviceLogQuery,
+        DeviceLogSource,
         FeatureAccess,
         FeatureDomain,
         FeatureId,
@@ -1310,6 +1313,28 @@ declare module 'deveye-sdk-client' {
          * as it was.
          */
         put(deviceId: string, path: string, file: Blob, options?: TransferOptions): Promise<void>;
+    };
+    /** What a read of a device's logs takes. */
+    export interface LogReadOptions {
+        /** Aborting it closes the channel: the device stops reading. */
+        signal?: AbortSignal;
+    }
+    /**
+     * A device's logs over an encrypted channel to its agent, one channel per
+     * call: the source, the filter, the window and the lines are sealed, the
+     * server sees none of them. Each needs the `logs` permission on Appareils
+     * and rejects like a command; what the device says went wrong on its side
+     * (a source that is gone, a log too large) rejects with `conflict`.
+     */
+    export const deviceLogs: {
+        /** The logs the device can read. */
+        sources(deviceId: string, options?: LogReadOptions): Promise<DeviceLogSource[]>;
+        /** One page of a source's lines, in the order of the log. */
+        query(
+            deviceId: string,
+            query: DeviceLogQuery,
+            options?: LogReadOptions
+        ): Promise<DeviceLogLine[]>;
     };
     /**
      * The discreet mention of what travels encrypted all the way to a device,

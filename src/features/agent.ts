@@ -2,12 +2,6 @@ import { z } from 'zod';
 import { devicePublicKeySchema, deviceSchema, terminalUser } from '../domain/device';
 import { fileMutateOpSchema } from '../domain/deviceFiles';
 import { containerEngineSchema, dockerActionSchema } from '../domain/deviceDocker';
-import {
-    deviceLogAnchorSchema,
-    deviceLogFilterSchema,
-    DEVICE_LOG_OFFSET_MAX,
-    DEVICE_LOG_PAGE_MAX
-} from '../domain/deviceLogs';
 import { packageManagerIdSchema } from '../domain/packages';
 import { agentLifecycleActionSchema, agentPowerActionSchema } from '../protocol/agent';
 import { channelHandshakeSchema, channelIdSchema } from '../protocol/channel';
@@ -196,40 +190,39 @@ export const agentDockerAction = {
 };
 
 /**
+ * What a log command from a browser carries: it opens an encrypted channel to
+ * the device's agent (`protocol/channel.ts`), and nothing else. The device's
+ * `answer` comes back; what is asked and what is read then travel sealed.
+ */
+const logChannelInput = z.object({
+    deviceId,
+    channelId: channelIdSchema,
+    opening: channelHandshakeSchema
+});
+const logChannelOutput = z.object({ answer: channelHandshakeSchema });
+
+/**
  * Ask the agent to enumerate the log sources present on the device (system journal,
  * Docker containers, log files…). Needs the `logs` permission on Appareils +
- * agent online. The command only
- * acknowledges; the list arrives as a `device.logSources` push event (the caller
- * must be subscribed to the device).
+ * agent online. The `DeviceLogSource` list streams back on the channel.
  */
 export const agentLogSources = {
     command: 'agent.logSources' as const,
-    input: z.object({ deviceId }),
-    output: z.object({ ok: z.boolean() })
+    input: logChannelInput,
+    output: logChannelOutput
 };
 
 /**
- * Query one source with an advanced filter. `queryId` correlates the streamed
- * result back to this request (results have no requestId). Lines arrive as one or
- * more `device.logLines` push events, the last carrying `done: true`.
- *
- * `offset` and `anchor` page through the history: the agent returns the window
- * `[offset, offset + limit)` counted from the anchor end. A short page means the
- * source held nothing more in that direction.
+ * Query one source with an advanced filter. The query (`DeviceLogQuery`) is
+ * the sealed payload of `opening`: its `offset` and `anchor` page through the
+ * history, the agent returning the window `[offset, offset + limit)` counted
+ * from the anchor end. The `DeviceLogLine` page streams back on the channel;
+ * a short page means the source held nothing more in that direction.
  */
 export const agentLogQuery = {
     command: 'agent.logQuery' as const,
-    input: z.object({
-        deviceId,
-        sourceId: z.string().min(1).max(512),
-        /** Client-generated id echoed back on every `device.logLines` for this query. */
-        queryId: z.string().min(1).max(64),
-        filter: deviceLogFilterSchema.optional(),
-        limit: z.number().int().positive().max(DEVICE_LOG_PAGE_MAX).optional(),
-        offset: z.number().int().nonnegative().max(DEVICE_LOG_OFFSET_MAX).optional(),
-        anchor: deviceLogAnchorSchema.optional()
-    }),
-    output: z.object({ ok: z.boolean() })
+    input: logChannelInput,
+    output: logChannelOutput
 };
 
 const cols = z.number().int().min(1).max(2000);

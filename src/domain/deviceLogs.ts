@@ -91,3 +91,17 @@ export const deviceLogFilterSchema = z.object({
     until: z.number().int().nonnegative().optional()
 });
 export type DeviceLogFilter = z.infer<typeof deviceLogFilterSchema>;
+
+/**
+ * One log query: the source, the filter and the window of lines asked for,
+ * counted from the `anchor` end. It travels sealed, in the opening of the
+ * channel that carries the answer: the server sees none of it.
+ */
+export const deviceLogQuerySchema = z.object({
+    sourceId: z.string().min(1).max(512),
+    filter: deviceLogFilterSchema.optional(),
+    limit: z.number().int().positive().max(DEVICE_LOG_PAGE_MAX).optional(),
+    offset: z.number().int().nonnegative().max(DEVICE_LOG_OFFSET_MAX).optional(),
+    anchor: deviceLogAnchorSchema.optional()
+});
+export type DeviceLogQuery = z.infer<typeof deviceLogQuerySchema>;

@@ -848,6 +848,13 @@ declare module 'deveye-sdk-client' {
      * Events, a handle per row, an insertion bar the hook positions itself).
      * The list container must be `position: relative`; rows carry
      * `rowSelector`; the handle wires `onGripPointerDown`.
+     *
+     * `into` also lets a row be dropped ON another (a folder into a folder):
+     * the elements matching `selector` carry their id in `data-drop-id`, the
+     * middle half of one designates it (its edges stay with the gaps), the
+     * hovered one gets `data-drop-over` for you to style, and releasing there
+     * calls `onDrop` instead of `onReorder`. `accepts` rules a target out (the
+     * dragged row itself, one of its descendants).
      */
     export function useDragReorder<
         L extends HTMLElement = HTMLElement,
@@ -858,6 +865,11 @@ declare module 'deveye-sdk-client' {
         onReorder: (ids: (string | number)[]) => void;
         onDragStateChange?: (dragging: boolean) => void;
         layout?: 'rows' | 'grid';
+        into?: {
+            selector: string;
+            accepts?: (draggedId: string | number, targetId: string) => boolean;
+            onDrop: (draggedId: string | number, targetId: string) => void;
+        };
     }): {
         listRef: RefObject<L | null>;
         barRef: RefObject<B | null>;

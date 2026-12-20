@@ -429,6 +429,16 @@ export interface FeatureManifest<Id extends FeatureId = FeatureId> {
      */
     commandPrefix?: string;
 
+    /**
+     * How the feature's browser tier (`FeatureServer.clientTier`) may be keyed
+     * in a shared workspace. `memberKeys`: the workspace can seal this feature
+     * end to end, its key handed from member to member instead of held by the
+     * server. The host then renders a « Chiffrement » tab in the feature's
+     * settings there, and your view goes behind `ClientKeyGate`: a member
+     * without password-based encryption no longer opens a sealed feature.
+     */
+    clientTier?: { memberKeys: true };
+
     /** Settings tabs, per scope. Omit a scope to render no settings there. */
     settings?: {
         feature?: readonly (SettingsTab | CustomTabRef)[];
@@ -560,6 +570,7 @@ export function validateManifest(m: FeatureManifest): void {
         if (m.tile || m.topbarWidget || m.settings) {
             fail(m.id, 'accountOnly modules have no tile, topbar widget or settings');
         }
+        if (m.clientTier) fail(m.id, 'accountOnly modules live in no shared workspace');
     }
 
     const extras = m.extraPermissions ?? [];

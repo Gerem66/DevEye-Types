@@ -728,6 +728,24 @@ export {
     identityMembers,
     identityMine
 } from './features/identity';
+export {
+    memberKeyCopySchema,
+    memberKeyGrantSchema,
+    memberKeyStandingSchema,
+    sealedFeatureSchema,
+    sealedMemberKeySchema
+} from './domain/memberKeys';
+export type { MemberKeyCopy, MemberKeyStanding, SealedFeature } from './domain/memberKeys';
+export {
+    memberKeysCommands,
+    memberKeysEnable,
+    memberKeysGrant,
+    memberKeysMine,
+    memberKeysPending,
+    memberKeysReseal,
+    memberKeysStale,
+    memberKeysStatus
+} from './features/memberKeys';
 export type {
     RecoveryMaterial,
     SecrecyKdf,

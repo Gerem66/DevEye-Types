@@ -64,3 +64,65 @@ export function cellCipher(provider: CryptoProvider, feature: string, keys: Cell
         }
     };
 }
+
+/** A cell the server wants sealed under the current key. Exactly one of `plain` and `sealed` is set. */
+export interface StaleCell {
+    /** Opaque: handed back as it came. */
+    ref: string;
+    feature: string;
+    label: string;
+    /** Opened by the server, one last time, from the tier the cell came from. */
+    plain: string | null;
+    /** Sealed under a key being retired: the device opens it. */
+    sealed: string | null;
+}
+
+export interface StaleCellPage {
+    ticket: string;
+    cells: readonly StaleCell[];
+    next: string | null;
+}
+
+/** A send stays well under a frame, whatever the page that came. */
+const SEND_CELLS = 200;
+const SEND_CHARS = 1_500_000;
+
+/**
+ * Brings under the current key what the server lists as not being there: reads
+ * page after page, seals each cell with the cipher of its feature, and writes
+ * them back under the page's ticket. A cell this device does not open is left
+ * as it is. Returns how many cells were sent.
+ */
+export async function resealStaleCells(
+    cipherOf: (feature: string) => CellCipher,
+    read: (after: string | undefined) => Promise<StaleCellPage>,
+    write: (ticket: string, cells: { ref: string; sealed: string }[]) => Promise<unknown>
+): Promise<number> {
+    let sent = 0;
+    let after: string | undefined;
+    do {
+        const page = await read(after);
+        let batch: { ref: string; sealed: string }[] = [];
+        let chars = 0;
+        const flush = async (): Promise<void> => {
+            if (batch.length === 0) return;
+            await write(page.ticket, batch);
+            sent += batch.length;
+            batch = [];
+            chars = 0;
+        };
+        for (const cell of page.cells) {
+            const cipher = cipherOf(cell.feature);
+            const plain =
+                cell.plain ?? (cell.sealed ? await cipher.tryOpen(cell.sealed, cell.label) : null);
+            if (plain === null) continue;
+            const sealed = await cipher.seal(plain, cell.label);
+            if (batch.length >= SEND_CELLS || chars + sealed.length > SEND_CHARS) await flush();
+            batch.push({ ref: cell.ref, sealed });
+            chars += sealed.length;
+        }
+        await flush();
+        after = page.next ?? undefined;
+    } while (after !== undefined);
+    return sent;
+}

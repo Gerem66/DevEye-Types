@@ -74,15 +74,48 @@ export interface ClientCipher {
      * that was lost with a forgotten password, or one that is not a cell.
      */
     tryOpen(blob: string, label: string): Promise<string | null>;
-    /**
-     * True when the server keeps no copy of the key: a personal workspace
-     * whose account turned password-based encryption on, once nothing is left
-     * under an older key. False in a shared workspace and for an account
-     * without it, where the server holds the key. Say "zero knowledge" only
-     * on true.
-     */
-    zeroKnowledge: boolean;
+    /** Who else could open what this cipher seals. Say no more than it does. */
+    protection: ClientKeyProtection;
 }
+
+/**
+ * Who, beside the people using the feature, could open what its browser tier
+ * holds here.
+ *
+ * - `escrowed`: the server keeps a copy of the key. A shared workspace whose
+ *   feature is not sealed end to end, an account without password-based
+ *   encryption, and either one while cells are still being moved under a key
+ *   the server does not hold.
+ * - `zeroKnowledge`: a personal workspace whose account turned password-based
+ *   encryption on. The key is wrapped by the password; the server keeps no
+ *   copy.
+ * - `endToEnd`: a shared workspace whose feature is sealed end to end
+ *   (`manifest.clientTier.memberKeys`). Each member holds a copy sealed for
+ *   its own identity; the server keeps none it can open.
+ */
+export type ClientKeyProtection = 'escrowed' | 'zeroKnowledge' | 'endToEnd';
+
+/**
+ * Where this tab stands with the key of your feature's browser tier
+ * (`useClientKey`).
+ *
+ * - `ready`: the tab can seal and open. `rotating` while cells are still being
+ *   moved under the current key.
+ * - `locked`: the account's password opens the key, and this tab does not have
+ *   it: `ensure()` prompts.
+ * - `waiting`: the feature is sealed end to end and no member has handed this
+ *   account its copy yet. `holders` are the members who can, `since` when the
+ *   wait started (seconds).
+ * - `blocked`: nothing this tab does will open it. `passwordEncryption`: the
+ *   account has no password-based encryption, so no copy can be sealed for it.
+ *   `lost`: no copy opens any more. `unsupported`: this browser lacks the
+ *   cryptography.
+ */
+export type ClientKeyStatus =
+    | { state: 'ready'; protection: ClientKeyProtection; kid: number; rotating: boolean }
+    | { state: 'locked' }
+    | { state: 'waiting'; since: number | null; holders: readonly number[] }
+    | { state: 'blocked'; reason: 'passwordEncryption' | 'unsupported' | 'lost' };
 
 /**
  * Your package's `./client` export.

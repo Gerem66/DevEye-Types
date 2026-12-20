@@ -51,7 +51,7 @@ declare module 'deveye-sdk-client' {
         PageTheme,
         PageThemeChoice
     } from '@deveye/types/sdk';
-    import type { ClientCipher, SdkDeviceSummary } from '@deveye/types/sdk/client';
+    import type { ClientCipher, ClientKeyStatus, SdkDeviceSummary } from '@deveye/types/sdk/client';
 
     // ── UI kit ─────────────────────────────────────────────────────────────
     export const Button: ComponentType<
@@ -581,6 +581,7 @@ declare module 'deveye-sdk-client' {
     export type GlossaryTermId =
         | 'passwordEncryption'
         | 'browserEncryption'
+        | 'endToEnd'
         | 'deviceKey'
         | 'accountKey'
         | 'deviceChannel'
@@ -740,6 +741,57 @@ declare module 'deveye-sdk-client' {
      * French infinitive ("relever la base").
      */
     export const ServerHeldNote: ComponentType<{ purpose: string }>;
+    /**
+     * Where this tab stands with the key of your feature's browser tier, kept
+     * up to date as the session locks, a member hands a key over or the
+     * workspace changes. `scope` as for `featureApi(manifest).clientCipher`.
+     */
+    export function useClientKey(
+        manifest: FeatureManifest,
+        opts?: { scope?: 'workspace' | 'account' }
+    ): {
+        /** `null` until it is known. */
+        status: ClientKeyStatus | null;
+        /** The cipher this tab holds now; `null` unless `status.state` is `ready`. Reading it never prompts. */
+        cipher: ClientCipher | null;
+        /**
+         * The cipher, as `clientCipher()` gives it: prompts for the password
+         * when the tab is locked, and rejects with
+         * {@link ClientKeyUnavailableError} while the key waits or is blocked.
+         */
+        ensure(): Promise<ClientCipher>;
+    };
+    /** What `clientCipher()` rejects with when no gesture of this tab can open the key. */
+    export class ClientKeyUnavailableError extends Error {
+        readonly status: Extract<ClientKeyStatus, { state: 'waiting' | 'blocked' }>;
+        constructor(status: Extract<ClientKeyStatus, { state: 'waiting' | 'blocked' }>);
+    }
+    /**
+     * Wrap the view of a feature whose manifest declares
+     * `clientTier.memberKeys`. Renders `children` when this tab can open the
+     * feature's key, or only needs the password to; otherwise it says what is
+     * missing (a member has to hand the key over, the account needs
+     * password-based encryption) and takes the place of your view. `what`
+     * names what the key protects, with its demonstrative, in French
+     * ("ce coffre").
+     */
+    export const ClientKeyGate: ComponentType<{
+        manifest: FeatureManifest;
+        what: string;
+        children: ReactNode;
+    }>;
+    /**
+     * One sentence saying who can read what your browser tier holds here:
+     * end to end, by this browser alone, or with a copy of the key on the
+     * server. Put it where the screen shows that content; it renders nothing
+     * until the answer is known. `what` as for {@link ClientKeyGate}.
+     */
+    export const ClientProtectionNote: ComponentType<{
+        manifest: FeatureManifest;
+        what: string;
+        scope?: 'workspace' | 'account';
+        className?: string;
+    }>;
     /**
      * Put it where a screen shows what the browser tier holds. Renders
      * nothing while the page has the browser's own cryptography; on a page

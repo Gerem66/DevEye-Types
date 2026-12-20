@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { authKeySchema, passwordProofSchema } from '../domain/auth';
 import { recoveryCopySchema, restoredKeySchema, rewrappedKeySchema } from '../domain/clientKeys';
+import {
+    identityRecoveryCopySchema,
+    restoredIdentitySchema,
+    rewrappedIdentitySchema
+} from '../domain/identity';
 import { homeLayoutSchema } from '../domain/home';
 import { remoteInstanceSchema } from '../domain/remoteInstance';
 import {
@@ -128,13 +133,15 @@ export const changePasswordRequestSchema = z.object({
      * For an account with password encryption on: the session key of the
      * current password, which opens the data key, and what re-wraps it: the
      * salt the device drew for the new password, the session key that salt
-     * gives, and every wrapped client key under the new password. A missing
-     * client key is a `conflict`: re-read and retry.
+     * gives, and every wrapped client key under the new password, with the
+     * account's identity when it has one. A missing client key or identity is
+     * a `conflict`: re-read and retry.
      */
     sessionKey: sessionKeySchema.optional(),
     kdfSalt: kdfSaltSchema.optional(),
     newSessionKey: sessionKeySchema.optional(),
-    clientKeys: z.array(rewrappedKeySchema).max(64).optional()
+    clientKeys: z.array(rewrappedKeySchema).max(64).optional(),
+    identity: rewrappedIdentitySchema.optional()
 });
 
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
@@ -329,7 +336,9 @@ export const passwordResetVerifyResponseSchema = z.object({
     recovery: secrecyKdfSchema.nullable(),
     /** The owner the wraps are bound to. */
     userId: z.number().int().positive(),
-    clientKeys: z.array(recoveryCopySchema)
+    clientKeys: z.array(recoveryCopySchema),
+    /** The copy of the account's identity under that code, `null` when it has none. */
+    identity: identityRecoveryCopySchema.nullable()
 });
 
 export type PasswordResetVerifyResponse = z.infer<typeof passwordResetVerifyResponseSchema>;
@@ -351,7 +360,9 @@ export const passwordResetCompleteRequestSchema = z.object({
     /** The new recovery code the device drew to replace the one that just served. */
     newRecovery: recoveryMaterialSchema.optional(),
     /** Every client key that had a recovery copy, under the new password and the new code. */
-    clientKeys: z.array(restoredKeySchema).max(64).optional()
+    clientKeys: z.array(restoredKeySchema).max(64).optional(),
+    /** The account's identity, when it had a recovery copy: the same. */
+    identity: restoredIdentitySchema.optional()
 });
 
 export type PasswordResetCompleteRequest = z.infer<typeof passwordResetCompleteRequestSchema>;

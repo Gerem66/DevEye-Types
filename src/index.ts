@@ -711,6 +711,23 @@ export {
     clientKeysStale,
     clientKeysWorkspace
 } from './features/clientKeys';
+export {
+    accountIdentitySchema,
+    identityPublicKeySchema,
+    identityRecoveryCopySchema,
+    memberIdentitySchema,
+    newIdentitySchema,
+    restoredIdentitySchema,
+    rewrappedIdentitySchema,
+    wrappedIdentitySchema
+} from './domain/identity';
+export type { AccountIdentity, MemberIdentity } from './domain/identity';
+export {
+    identityCommands,
+    identityCreate,
+    identityMembers,
+    identityMine
+} from './features/identity';
 export type {
     RecoveryMaterial,
     SecrecyKdf,

@@ -13,6 +13,8 @@ export * from './cells';
 export * from './channel';
 export * from './derive';
 export * from './deviceKey';
+export * from './fingerprint';
+export * from './identity';
 export * from './provider';
 export * from './seal';
 export { pickProvider } from './select';

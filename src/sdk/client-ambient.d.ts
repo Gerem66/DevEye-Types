@@ -582,6 +582,7 @@ declare module 'deveye-sdk-client' {
         | 'passwordEncryption'
         | 'browserEncryption'
         | 'deviceKey'
+        | 'accountKey'
         | 'deviceChannel'
         | 'encryption'
         | 'twoFactor'

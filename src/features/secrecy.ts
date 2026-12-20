@@ -6,6 +6,7 @@ import {
     surrenderedKeySchema,
     wrappedKeySchema
 } from '../domain/clientKeys';
+import { identityRecoveryCopySchema, newIdentitySchema } from '../domain/identity';
 import {
     kdfSaltSchema,
     recoveryMaterialSchema,
@@ -49,10 +50,12 @@ export const secrecyUnlock = {
  *
  * The device draws a client key at the same time, under the key that same
  * salt gives it: the server cannot open it. The key it held until then starts
- * retiring. `kid` must be the next one (`conflict` otherwise).
+ * retiring. `kid` must be the next one (`conflict` otherwise). It draws the
+ * account's identity too, wrapped under that same key.
  *
  * `recovery`: the device drew a recovery code, shows it once, and hands only
- * what the server needs of it; `clientKey.recoveryWrapped` then comes with it.
+ * what the server needs of it; `clientKey.recoveryWrapped` and
+ * `identity.recoveryWrapped` then come with it.
  */
 export const secrecyEnable = {
     command: 'secrecy.enable' as const,
@@ -65,6 +68,7 @@ export const secrecyEnable = {
             wrapped: wrappedKeySchema,
             recoveryWrapped: wrappedKeySchema.optional()
         }),
+        identity: newIdentitySchema,
         recovery: recoveryMaterialSchema.optional()
     }),
     output: z.object({ status: secrecyStatusSchema })
@@ -75,7 +79,8 @@ export const secrecyEnable = {
  * client keys. `sessionKey` proves the password, as for `secrecy.unlock`.
  * `clientKeys` hands over every wrapped key of the account, which the server
  * holds from then on (`conflict` when one is missing, or when the account is
- * still `legacy`: unlock, re-read and retry). The recovery code is forgotten.
+ * still `legacy`: unlock, re-read and retry). The recovery code is forgotten,
+ * and so is the account's identity: its private key is not the server's to hold.
  */
 export const secrecyDisable = {
     command: 'secrecy.disable' as const,
@@ -135,16 +140,18 @@ export const secrecyLock = {
 /**
  * Replace the recovery code. `sessionKey` proves the password, as for
  * `secrecy.unlock`. The device drew the new code; `clientKeys` carries the copy
- * of every wrapped key under it (`conflict` when one is missing, or when the
- * account is still `legacy`: unlock, re-read and retry). The previous code
- * stops working at once.
+ * of every wrapped key under it, and `identity` that of the account's identity
+ * when it has one (`conflict` when one is missing, or when the account is
+ * still `legacy`: unlock, re-read and retry). The previous code stops working
+ * at once.
  */
 export const secrecyRegenerateRecovery = {
     command: 'secrecy.regenerateRecovery' as const,
     input: z.object({
         sessionKey: sessionKeySchema,
         recovery: recoveryMaterialSchema,
-        clientKeys: z.array(recoveryCopySchema).max(64)
+        clientKeys: z.array(recoveryCopySchema).max(64),
+        identity: identityRecoveryCopySchema.optional()
     }),
     output: z.object({ status: secrecyStatusSchema })
 };

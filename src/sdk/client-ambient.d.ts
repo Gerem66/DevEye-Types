@@ -1317,7 +1317,12 @@ declare module 'deveye-sdk-client' {
         analyze(deviceId: string, path: string): Promise<FileUsageEntry[]>;
         /** A search under a folder. The filter travels sealed. */
         search(deviceId: string, path: string, filter: FileSearchFilter): Promise<FileSearchResult>;
-        /** A file, or a folder as a `.tar.gz` the device builds on the fly. */
+        /**
+         * A file, or a folder as a `.tar.gz` the device builds on the fly. A
+         * large one is written to the browser's private storage as it
+         * arrives, where there is one, instead of being held in memory: save
+         * the `Blob`, or read it in slices rather than whole.
+         */
         download(deviceId: string, path: string, options?: TransferOptions): Promise<Blob>;
         /**
          * Writes `file` at `path`, read slice by slice. The device puts it in

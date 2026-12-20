@@ -121,10 +121,27 @@ describe('padded base64', () => {
 
     it('refuses anything but the one spelling of a run of bytes', () => {
         assert.deepEqual(fromBase64('AA=='), Uint8Array.of(0));
+        assert.deepEqual(fromBase64('AAA='), Uint8Array.of(0, 0));
         // Spare bits set, missing padding, the URL alphabet, padding in the middle.
-        for (const text of ['AB==', 'AA', 'AA=', 'A-==', 'AA==AA==', ' AA==', 'AAA']) {
+        for (const text of [
+            'AB==',
+            'AAB=',
+            'AA',
+            'AA=',
+            'A-==',
+            'AA==AA==',
+            ' AA==',
+            'AAA',
+            'AAAA=',
+            '===='
+        ]) {
             assert.equal(fromBase64(text), null, text);
         }
+        // The spare bits of a megabyte's last group are the only ones there are.
+        const long = toBase64(new Uint8Array(1_000_000).fill(0xff));
+        assert.ok(long.endsWith('/w=='));
+        assert.equal(fromBase64(`${long.slice(0, -3)}x==`), null);
+        assert.equal(fromBase64(`${long.slice(0, -3)}w==`)?.length, 1_000_000);
     });
 });
 

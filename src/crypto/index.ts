@@ -15,6 +15,7 @@ export * from './derive';
 export * from './deviceKey';
 export * from './fingerprint';
 export * from './identity';
+export * from './itemKey';
 export * from './memberKeys';
 export * from './pins';
 export * from './provider';

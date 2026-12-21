@@ -13,7 +13,13 @@ import type { FeatureServer } from './server';
  * longer do for you: it converts the cells left under the tier they came from,
  * has a device re-seal those under a key being retired, opens them in the
  * holder's data export when it holds the key, and hands them to the holder's
- * browser for the export's companion file when it does not.
+ * browser for the export's companion file when it does not. The export is
+ * yours for a table you write yourself (`'custom'` in `accountExport.tables`):
+ * its cells go to neither.
+ *
+ * What is too large or too scattered for declared columns (a scene, files)
+ * goes under a key of its own, kept as one declared cell: `newItemKey` and
+ * `openItemKey` of `@deveye/types/crypto`.
  */
 export interface FeatureClientCell {
     table: string;

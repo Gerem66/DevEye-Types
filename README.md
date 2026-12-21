@@ -23,7 +23,8 @@ as `package.json` exports them:
   services and domain hooks.
 - **`@deveye/types/crypto`**: the cryptography a device runs so that the
   server keeps only what it cannot read: the keys a password gives, the sealed
-  cell (`S1.<key id>.<payload>`), the wrapped key (`K1.<payload>`), over a
+  cell (`S1.<key id>.<payload>`), the wrapped key (`K1.<payload>`), the key of
+  one item and what it seals (`I1.<payload>`), over a
   provider interface (AES-256-GCM, HKDF and HMAC-SHA256, SHA-256, X25519).
   `pickProvider` answers with WebCrypto wherever the page may use it, and with
   **`@deveye/types/crypto/pure`** (the same primitives in pure JavaScript,

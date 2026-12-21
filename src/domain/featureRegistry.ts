@@ -375,7 +375,7 @@ export const FEATURE_REGISTRY: readonly (FeatureDescriptor & { id: WorkspaceFeat
         notifies: false,
         hasItems: true,
         itemNoun: 'tableau',
-        shareTier: 'open'
+        shareTier: 'perItem'
     },
     {
         id: 'appstores',

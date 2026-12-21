@@ -715,20 +715,24 @@ export {
 } from './features/clientKeys';
 export {
     accountIdentitySchema,
+    accountKeyPinsSchema,
     identityPublicKeySchema,
     identityRecoveryCopySchema,
     memberIdentitySchema,
     newIdentitySchema,
     restoredIdentitySchema,
     rewrappedIdentitySchema,
+    sealedKeyPinsSchema,
     wrappedIdentitySchema
 } from './domain/identity';
-export type { AccountIdentity, MemberIdentity } from './domain/identity';
+export type { AccountIdentity, AccountKeyPins, MemberIdentity } from './domain/identity';
 export {
     identityCommands,
     identityCreate,
     identityMembers,
-    identityMine
+    identityMine,
+    identityPinsSet,
+    identityReplace
 } from './features/identity';
 export {
     memberKeyCopySchema,
@@ -748,7 +752,9 @@ export type {
 } from './domain/memberKeys';
 export {
     memberKeysCommands,
+    memberKeysDisable,
     memberKeysEnable,
+    memberKeysForget,
     memberKeysGrant,
     memberKeysMine,
     memberKeysPending,

@@ -18,7 +18,12 @@ export const clientKeysMine = {
     output: z.object({
         /** The owner the wraps are bound to. */
         userId: z.number().int().positive(),
-        keys: z.array(clientKeySchema)
+        keys: z.array(clientKeySchema),
+        /**
+         * The ids of the keys that were lost with a forgotten password: what
+         * they sealed will not open again.
+         */
+        lost: z.array(clientKeyIdSchema)
     })
 };
 
@@ -43,7 +48,14 @@ export const clientKeysCreate = {
 export const clientKeysWorkspace = {
     command: 'clientKeys.workspace' as const,
     input: z.object({}),
-    output: z.object({ keys: z.array(workspaceClientKeySchema) })
+    output: z.object({
+        keys: z.array(workspaceClientKeySchema),
+        /**
+         * The ids of the feature keys this workspace gave up once no member
+         * held them any more: what they sealed will not open again.
+         */
+        lost: z.array(clientKeyIdSchema)
+    })
 };
 
 const cursorSchema = z.string().min(1).max(600);

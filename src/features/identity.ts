@@ -1,14 +1,24 @@
 import { z } from 'zod';
-import { accountIdentitySchema, memberIdentitySchema, newIdentitySchema } from '../domain/identity';
+import {
+    accountIdentitySchema,
+    accountKeyPinsSchema,
+    memberIdentitySchema,
+    newIdentitySchema,
+    sealedKeyPinsSchema
+} from '../domain/identity';
 
-/** The caller's own identity, `null` when the account has none. */
+/**
+ * The caller's own identity, `null` when the account has none, and the list of
+ * keys it remembers for other accounts.
+ */
 export const identityMine = {
     command: 'identity.mine' as const,
     input: z.object({}),
     output: z.object({
         /** The owner the wraps are bound to. */
         userId: z.number().int().positive(),
-        identity: accountIdentitySchema.nullable()
+        identity: accountIdentitySchema.nullable(),
+        pins: accountKeyPinsSchema
     })
 };
 
@@ -35,4 +45,38 @@ export const identityMembers = {
     output: z.object({ members: z.array(memberIdentitySchema) })
 };
 
-export const identityCommands = [identityMine, identityCreate, identityMembers] as const;
+/**
+ * Replace the caller's identity by one its device just drew, when the stored
+ * one no longer opens there. Every copy of a feature key sealed for the old
+ * one is dropped, and the list of remembered keys with it: the members who
+ * hold those keys see a changed key, and hand them over again once they have
+ * checked with the caller. Takes an unlocked session. `conflict` when the
+ * account has no identity (`identity.create`), or no password encryption.
+ */
+export const identityReplace = {
+    command: 'identity.replace' as const,
+    input: newIdentitySchema,
+    output: z.object({ identity: accountIdentitySchema })
+};
+
+/**
+ * Store the list of keys the caller's device remembers, sealed. Takes an
+ * unlocked session and an identity. `revision` is the one the device read:
+ * `conflict` when another device stored a list since (re-read, merge, retry).
+ */
+export const identityPinsSet = {
+    command: 'identity.pinsSet' as const,
+    input: z.object({
+        sealed: sealedKeyPinsSchema,
+        revision: z.number().int().nonnegative()
+    }),
+    output: z.object({ revision: z.number().int().positive() })
+};
+
+export const identityCommands = [
+    identityMine,
+    identityCreate,
+    identityReplace,
+    identityPinsSet,
+    identityMembers
+] as const;

@@ -91,6 +91,12 @@ export const sealedFeatureSchema = z.object({
      * The caller's device is one that renews the key and seals cells under
      * it: the caller holds the current key and may write to the feature.
      */
-    canRenew: z.boolean()
+    canRenew: z.boolean(),
+    /**
+     * The feature is going back under the workspace's own key, which the
+     * server holds: new cells are sealed under that one, and `current` only
+     * reads what a holder's device has not moved there yet.
+     */
+    unsealing: z.boolean()
 });
 export type SealedFeature = z.infer<typeof sealedFeatureSchema>;

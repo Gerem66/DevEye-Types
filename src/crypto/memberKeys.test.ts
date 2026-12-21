@@ -159,7 +159,10 @@ for (const provider of PROVIDERS) {
                     failure('malformed')
                 );
             }
-            const flipped = sealed.slice(0, -1) + (sealed.endsWith('A') ? 'B' : 'A');
+            // Not the last character: its low bits are padding, and a blob that sets them is not base64url at all.
+            const at = sealed.length - 6;
+            const flipped =
+                sealed.slice(0, at) + (sealed[at] === 'A' ? 'B' : 'A') + sealed.slice(at + 1);
             await assert.rejects(
                 openMemberKey(provider, SLOT, guest, owner.publicKey, flipped),
                 failure('tampered')

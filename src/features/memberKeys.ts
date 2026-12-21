@@ -66,7 +66,18 @@ export const memberKeysStatus = {
                 /** The cells not under the current key yet. */
                 stale: z.number().int().nonnegative(),
                 /** Among them, those under a key the server holds. */
-                escrowed: z.number().int().nonnegative()
+                escrowed: z.number().int().nonnegative(),
+                /**
+                 * Since when the feature is going back under the workspace's
+                 * own key, in seconds (`memberKeys.disable`); `null` otherwise.
+                 */
+                unsealing: z.number().int().nullable(),
+                /**
+                 * Set only when no member holds the key: the accounts that
+                 * held it last and may no longer open the feature. Their copy
+                 * is kept, so giving them access back brings the key back.
+                 */
+                stranded: z.array(z.object({ userId: idSchema, username: z.string().nullable() }))
             })
             .nullable(),
         members: z.array(z.object({ userId: idSchema, standing: memberKeyStandingSchema })),
@@ -74,6 +85,10 @@ export const memberKeysStatus = {
         canEnable: z.boolean(),
         /** The caller's device renews the key and seals cells under it: it holds the current key and writes to the feature. */
         canRenew: z.boolean(),
+        /** The caller may take the feature back under the workspace's own key: it manages the workspace, writes to the feature and holds the key. */
+        canDisable: z.boolean(),
+        /** No member holds the key, and the caller may give it up: it manages the workspace and writes to the feature. */
+        canForget: z.boolean(),
         /** The id the first key takes: what `memberKeys.enable` expects. */
         nextKid: clientKeyIdSchema
     })
@@ -133,7 +148,13 @@ export const memberKeysPending = {
                 /** The device already at it: nothing to do before its lease runs out. */
                 renewing: memberKeyLeaseSchema.nullable()
             })
-        )
+        ),
+        /**
+         * Every member who may open a feature the caller holds the key of,
+         * with its identity: what the device remembers of each, so that a key
+         * that changes later shows.
+         */
+        members: z.array(memberIdentitySchema)
     })
 };
 
@@ -161,7 +182,8 @@ export const memberKeysGrant = {
  * - `key`: a member who held the key may no longer open the feature. Draw the
  *   next generation, seal it for the caller and for `recipients`, and store it
  *   (`memberKeys.rotatePut`).
- * - `cells`: cells are not under the current key. Seal them there
+ * - `cells`: cells are not under the current key, or the feature is going back
+ *   under the workspace's own key. Seal them under the key that holds now
  *   (`memberKeys.stale`, `memberKeys.reseal`), then `memberKeys.rotateFinish`.
  * - `busy`: another device holds the lease until `until`; nothing to do before.
  * - `idle`: nothing is due, and no lease was taken.
@@ -208,7 +230,10 @@ export const memberKeysRotatePut = {
 /**
  * End the caller's lease. Every previous key no cell is left under is dropped,
  * with its copies. `done` is false while cells remain that this device could
- * not open: another holder's device will.
+ * not open: another holder's device will. Where the feature is going back
+ * under the workspace's own key, this is what completes it, once no cell is
+ * left under a key of the members: their keys are dropped, and every member
+ * opens the feature again.
  */
 export const memberKeysRotateFinish = {
     command: 'memberKeys.rotateFinish' as const,
@@ -253,10 +278,43 @@ export const memberKeysReseal = {
     output: z.object({ written: z.number().int().nonnegative() })
 };
 
+/**
+ * Take a sealed feature of the active workspace back under the workspace's
+ * own key, which the server holds. From then on cells are sealed under that
+ * key, and a holder's device moves there what the members' key still seals
+ * (`memberKeys.rotateBegin`, as for a renewal); the feature stays closed to
+ * the members who do not hold the key until that is done. Takes an unlocked
+ * session, the right to manage the workspace, write access to the feature and
+ * a copy of its current key.
+ */
+export const memberKeysDisable = {
+    command: 'memberKeys.disable' as const,
+    input: z.object({ feature: featureIdSchema }),
+    /** Since when, in seconds. */
+    output: z.object({ unsealing: z.number().int() })
+};
+
+/**
+ * Give up the key of a sealed feature that no member holds any more: its
+ * holders lost their identity, or left. The feature goes back under the
+ * workspace's own key, empty of what the lost key sealed: those cells stay
+ * where they are and will not open again (`cipher.isLost` on the device).
+ * Takes the right to manage the workspace and write access to the feature.
+ * `conflict` while a member still holds the key.
+ */
+export const memberKeysForget = {
+    command: 'memberKeys.forget' as const,
+    input: z.object({ feature: featureIdSchema }),
+    /** How many cells are left sealed under the keys given up. */
+    output: z.object({ lost: z.number().int().nonnegative() })
+};
+
 export const memberKeysCommands = [
     memberKeysMine,
     memberKeysStatus,
     memberKeysEnable,
+    memberKeysDisable,
+    memberKeysForget,
     memberKeysPending,
     memberKeysGrant,
     memberKeysRotateBegin,

@@ -42,6 +42,24 @@ export const restoredIdentitySchema = z.object({
     recoveryWrapped: wrappedIdentitySchema
 });
 
+/**
+ * The identity keys an account remembers for the accounts it shares workspaces
+ * with, sealed by its device: `P1.` and nonce, sealed JSON, tag, base64url
+ * (`@deveye/types/crypto`, `pins.ts`). The server stores it and cannot open it.
+ */
+export const sealedKeyPinsSchema = z
+    .string()
+    .max(400_000)
+    .regex(/^P1\.[A-Za-z0-9_-]{38,}$/);
+
+/** The caller's list of remembered keys, and the revision a device names to replace it. */
+export const accountKeyPinsSchema = z.object({
+    /** `null` until a device stored one. */
+    sealed: sealedKeyPinsSchema.nullable(),
+    revision: z.number().int().nonnegative()
+});
+export type AccountKeyPins = z.infer<typeof accountKeyPinsSchema>;
+
 /** The public key of a member of a workspace. */
 export const memberIdentitySchema = z.object({
     userId: z.number().int().positive(),

@@ -75,6 +75,14 @@ export interface ClientCipher {
      * that was lost with a forgotten password, or one that is not a cell.
      */
     tryOpen(blob: string, label: string): Promise<string | null>;
+    /**
+     * Whether a cell is sealed under a key that no longer exists: one lost
+     * with a forgotten password, or one a shared workspace gave up once no
+     * member held it. Nothing will open it again, on this device or another:
+     * that is when to offer deleting what it held. A cell `tryOpen` returns
+     * `null` for without this being true may open later.
+     */
+    isLost(blob: string): boolean;
     /** Who else could open what this cipher seals. Say no more than it does. */
     protection: ClientKeyProtection;
 }

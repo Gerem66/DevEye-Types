@@ -221,6 +221,52 @@ export interface FeatureClient {
      * confirmation, drew the progress and holds the keys of both sides.
      */
     carryItem?(ctx: ItemCarryContext): Promise<string>;
+    /**
+     * Your part of the holder's data export that only this browser can open:
+     * the client twin of `FeatureServer.accountExport`, for what your server
+     * hooks counted with `leftToBrowser`. Called once per export, after the
+     * holder typed their password. What you write goes to a second archive
+     * the browser saves beside the server's, in the clear. Throw once you are
+     * done to report what could not be written: the files already written
+     * are kept, and the holder is told the archive is incomplete.
+     */
+    accountExport?(ctx: ClientAccountExportContext): Promise<void>;
+}
+
+/** See {@link FeatureClient.accountExport}. */
+export interface ClientAccountExportContext {
+    /** The workspaces the export covers: the holder's personal one, then the shared ones they own. */
+    workspaces: readonly ClientExportWorkspace[];
+    /** Whether the holder kept `files[key]` of your server declaration in the archive. */
+    includes(filesKey: string): boolean;
+    /**
+     * Runs `run`, and once more with the session unlocked when it answered
+     * `locked`. The holder is not asked again: their password opened this
+     * export. A session the export unlocked is locked again once it is done.
+     */
+    unlocked<T>(run: () => Promise<T>): Promise<T>;
+}
+
+export interface ClientExportWorkspace {
+    /** Send there with `featureApi(manifest).sendTo({ instanceId: null, workspaceId: id }, …)`. */
+    id: number;
+    kind: 'personal' | 'shared';
+    /**
+     * What opens your feature's browser tier there, and never seals; `null`
+     * when this browser holds no key for it.
+     */
+    opener(): Promise<Pick<ClientCipher, 'open' | 'tryOpen'> | null>;
+    /**
+     * Writes a file under your feature's folder of this workspace, the same
+     * folder as in the server's archive: both unpack into one tree. The host
+     * makes the path safe and tells two files of the same name apart. `mtime`
+     * in epoch seconds.
+     */
+    file(
+        path: string,
+        bytes: Uint8Array | AsyncIterable<Uint8Array>,
+        opts?: { mtime?: number }
+    ): Promise<void>;
 }
 
 /** See {@link FeatureClient.carryItem}. */

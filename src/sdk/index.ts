@@ -6,6 +6,7 @@
  * `@deveye/types/sdk/client` (component contracts), `@deveye/types/sdk/testing`
  * (handler test harness).
  */
+export * from './archiveNames';
 export * from './csv';
 export * from './day';
 export * from './deviceRelayOption';

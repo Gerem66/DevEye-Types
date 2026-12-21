@@ -3,11 +3,12 @@ import type { SdkCipher, SdkLogger, SdkQueryable, SdkServerKeys } from './server
 /**
  * The holder's data export (GDPR portability): a zip streamed to their browser,
  * never stored. Everything in it is PLAINTEXT, session tier included: the holder
- * typed their password for it. What the server cannot open (the browser tier of
- * an account under password encryption) goes to a companion file the holder's
- * browser writes itself. What never goes in: what opens a service or protects
- * the account (tokens, API keys, integration passwords, secret URLs, hashes,
- * key material).
+ * typed their password for it. What the server cannot open goes to a second
+ * archive the holder's browser writes itself: the cells of the browser tier of
+ * an account under password encryption in its companion file, and what your
+ * client writes (`FeatureClient.accountExport`). What never goes in: what
+ * opens a service or protects the account (tokens, API keys, integration
+ * passwords, secret URLs, hashes, key material).
  *
  * The host exports your `FeatureStore` itself, minus `store.omit`, and every
  * table you declare as an {@link SdkExportTable}. Your hooks write the rest:
@@ -107,6 +108,12 @@ interface SdkExportContextBase<Repo> {
     out: SdkExportWriter;
     /** Whether the holder kept `files[key]` in the archive. */
     includes(filesKey: string): boolean;
+    /**
+     * Counts items you leave out because only the holder's browser opens
+     * them: your client writes them itself (`FeatureClient.accountExport`),
+     * and the archive's notice says how many went that way.
+     */
+    leftToBrowser(count: number): void;
     keys: SdkServerKeys;
     /** Aborted when the download stops: check it in long loops. */
     signal: AbortSignal;

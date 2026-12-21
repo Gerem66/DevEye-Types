@@ -793,7 +793,7 @@ declare module 'deveye-sdk-client' {
     ): Promise<{ cell: string; cipher: ItemCipher }>;
     /** The cipher of an item, from its key cell. Throws when `cipher` does not open the cell. */
     export function openItemKey(
-        cipher: ClientCipher,
+        cipher: Pick<ClientCipher, 'open'>,
         label: string,
         cell: string
     ): Promise<ItemCipher>;

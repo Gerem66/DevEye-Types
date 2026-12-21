@@ -161,6 +161,18 @@ export const userExportPreview = {
     input: z.object({}),
     output: z.object({
         parts: z.array(userExportPartSchema),
+        /**
+         * The workspaces the archive covers, the personal one first, each with
+         * its folder in the archive: what the caller's browser adds goes under
+         * the same ones.
+         */
+        workspaces: z.array(
+            z.object({
+                id: z.number().int().positive(),
+                kind: z.enum(['personal', 'shared']),
+                folder: z.string()
+            })
+        ),
         /** Shared workspaces the caller belongs to without owning them: listed in the archive, not exported. */
         foreignWorkspaces: z.number().int().nonnegative()
     })

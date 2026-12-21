@@ -213,6 +213,43 @@ export interface FeatureClient {
      * up at render time and degrades cleanly when the module is absent.
      */
     providers?: Readonly<Record<string, unknown>>;
+    /**
+     * Copies or moves an item the server cannot read, for a copy plan that
+     * answers `byClient` (see `SdkCopyPlan`): open it with the keys of this
+     * browser, write it in the arrival workspace with your own commands, and
+     * resolve with the id it was given there. The host asked for the
+     * confirmation, drew the progress and holds the keys of both sides.
+     */
+    carryItem?(ctx: ItemCarryContext): Promise<string>;
+}
+
+/** See {@link FeatureClient.carryItem}. */
+export interface ItemCarryContext {
+    itemId: string;
+    /**
+     * Where the item goes: a workspace of this instance or of another one the
+     * account is signed in to. Send there with `featureApi(manifest).sendTo`.
+     */
+    to: { instanceId: number | null; workspaceId: number };
+    /** The browser tier of the workspace the item lives in: what opens it. */
+    here: ClientCipher;
+    /**
+     * The browser tier of the arrival. `null` when the arrival holds none (a
+     * shared workspace): write the item for the server to read, the person
+     * was told so before confirming.
+     */
+    there: ClientCipher | null;
+    /** A move: remove the item here once it is written there, and not before. */
+    leave: boolean;
+    /**
+     * Runs what you send to the arrival, and once more after the password
+     * prompt of the account there when it answered `locked`.
+     */
+    unlockedThere<T>(run: () => Promise<T>): Promise<T>;
+    /** Aborted when the person cancels: stop between two steps and remove what you wrote there. */
+    signal: AbortSignal;
+    /** How far the work is, from 0 to 1. */
+    report(value: number): void;
 }
 
 /**

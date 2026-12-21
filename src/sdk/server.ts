@@ -2222,6 +2222,13 @@ export interface SdkCopyPlan {
      * confirmation lists it, or whoever copies never learns it.
      */
     carries?: readonly string[];
+    /**
+     * The server cannot read this item (your client sealed it under a key of
+     * its own): no row is read, and your client entry's `carryItem` copies it
+     * instead. Such an item changes workspace by the same path: written
+     * there by the browser, then removed here.
+     */
+    byClient?: boolean;
 }
 
 /** See {@link FeatureItemsEntry.copy}. */

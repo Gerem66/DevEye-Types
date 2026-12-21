@@ -70,7 +70,13 @@ export const itemShareStateSchema = z.object({
      * dont il est fait, et l'appelant peut le lire. Vers où, c'est l'écran qui
      * le propose : la cible peut être une autre instance, que ce serveur ignore.
      */
-    copyable: z.boolean().default(false)
+    copyable: z.boolean().default(false),
+    /**
+     * L'élément ne s'ouvre que chez lui (`item`), et le navigateur de son
+     * module sait le porter ailleurs : il se copie et change d'espace par lui,
+     * rouvert ici et réécrit là-bas.
+     */
+    carried: z.boolean().default(false)
 });
 export type ItemShareState = z.infer<typeof itemShareStateSchema>;
 
@@ -104,7 +110,9 @@ export const itemCopyPlanSchema = z.object({
      * destination pourra lire. Le pendant de `drops`, pour ce qui suit au lieu
      * de rester.
      */
-    carries: z.array(z.string()).default([])
+    carries: z.array(z.string()).default([]),
+    /** Le serveur ne lit pas cet élément : le navigateur de son module le copie, et `share.copyExport` le refuse. */
+    byClient: z.boolean().default(false)
 });
 export type ItemCopyPlan = z.infer<typeof itemCopyPlanSchema>;
 

@@ -6,6 +6,8 @@ import {
     CryptoFailure,
     isItemSealed,
     ITEM_SEAL_BYTES,
+    itemBytes,
+    itemText,
     newItemKey,
     openItemKey,
     utf8,
@@ -46,6 +48,26 @@ for (const [name, provider] of providers) {
             assert.equal(await again.open(text, 'element'), '{"type":"rectangle"}');
             assert.deepEqual(await again.openBytes(bytes, 'file', 'f1'), utf8('an image'));
             assert.equal(await again.open(await again.seal('', 'title'), 'title'), '');
+        });
+
+        it('carries sealed bytes as text, and reads them back', async () => {
+            const { cipher } = await newItemKey(provider, await tierOf(provider), 'boardKey');
+            const sealed = await cipher.sealBytes(Uint8Array.of(0, 255, 1, 254), 'element', 'e1');
+            const text = itemText(sealed);
+
+            assert.equal(isItemSealed(text), true);
+            assert.deepEqual(itemBytes(text), sealed);
+            assert.deepEqual(
+                await cipher.openBytes(itemBytes(text) ?? new Uint8Array(), 'element', 'e1'),
+                Uint8Array.of(0, 255, 1, 254)
+            );
+            assert.deepEqual(
+                itemBytes(await cipher.seal('a stroke', 'element'))?.length,
+                utf8('a stroke').length + ITEM_SEAL_BYTES
+            );
+            for (const blob of ['', 'a stroke', 'I1.', `S1.1.${text.slice(3)}`, `${text}=`]) {
+                assert.equal(itemBytes(blob), null, blob);
+            }
         });
 
         it('binds a part to its label and to what it is bound to', async () => {

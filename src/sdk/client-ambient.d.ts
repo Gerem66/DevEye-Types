@@ -51,7 +51,12 @@ declare module 'deveye-sdk-client' {
         PageTheme,
         PageThemeChoice
     } from '@deveye/types/sdk';
-    import type { ClientCipher, ClientKeyStatus, SdkDeviceSummary } from '@deveye/types/sdk/client';
+    import type {
+        ClientCipher,
+        ClientKeyStatus,
+        ItemCipher,
+        SdkDeviceSummary
+    } from '@deveye/types/sdk/client';
 
     // ── UI kit ─────────────────────────────────────────────────────────────
     export const Button: ComponentType<
@@ -775,6 +780,23 @@ declare module 'deveye-sdk-client' {
         run: (cipher: ClientCipher) => Promise<T>,
         opts?: { scope?: 'workspace' | 'account' }
     ): Promise<T>;
+    /**
+     * Draws a key of its own for one item of your feature, for what is too
+     * large or too scattered for declared cells. `cell` is the key, sealed by
+     * `cipher` under `label`: store it in a declared column. Seal the parts of
+     * the item with the returned cipher. See `ItemCipher` in
+     * `@deveye/types/sdk/client`.
+     */
+    export function newItemKey(
+        cipher: ClientCipher,
+        label: string
+    ): Promise<{ cell: string; cipher: ItemCipher }>;
+    /** The cipher of an item, from its key cell. Throws when `cipher` does not open the cell. */
+    export function openItemKey(
+        cipher: ClientCipher,
+        label: string,
+        cell: string
+    ): Promise<ItemCipher>;
     /** What `clientCipher()` rejects with when no gesture of this tab can open the key. */
     export class ClientKeyUnavailableError extends Error {
         readonly status: Extract<ClientKeyStatus, { state: 'waiting' | 'blocked' }>;
@@ -1204,6 +1226,13 @@ declare module 'deveye-sdk-client' {
     export function withSecrecy<T>(run: () => Promise<T>): Promise<T>;
     /** Keep the unlocked session alive during a long operation (a mailbox sync the user is watching). */
     export function touchSecrecy(): void;
+    /**
+     * Holds the session unlocked while `active`, as `holdSecrecy` on the
+     * client entry does for the whole view: for one screen of a view that
+     * needs it (an item sealed by the browser, open for editing). Without
+     * effect for an account that validates every action.
+     */
+    export function useSecrecyHold(active: boolean): void;
     /**
      * The rejection of `ensureSecrecyUnlocked` / `withSecrecy` when the user
      * dismisses the unlock prompt: a deliberate cancel, not a failure (close a
@@ -1766,6 +1795,14 @@ declare module 'deveye-sdk-client' {
      * a stable object: a new one re-declares the surface.
      */
     export function useLiveCursorSurface(surface: LiveCursorSurface | null): void;
+    /**
+     * Switches DevEye's live cursors off for the calling view while `active`:
+     * nothing is sent, nothing is shown, the bubble does not open. For a
+     * screen where the path of the pointer tells the content (a drawing the
+     * server must not read): without it, a view that declares no surface
+     * falls back to the popup's cursors.
+     */
+    export function useLiveCursorsOff(active: boolean): void;
     /**
      * The peers' raw positions in `channel`, as they arrive (about twenty times
      * a second), for what your view draws with them (a laser trail). DevEye

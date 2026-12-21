@@ -51,6 +51,16 @@ export function isItemSealed(blob: string): boolean {
     return TEXT.test(blob);
 }
 
+/** What `sealBytes` returned, as text a JSON field carries: for a part that is not text (compressed, binary). */
+export function itemText(sealed: Uint8Array): string {
+    return `${ITEM}.${toBase64Url(sealed)}`;
+}
+
+/** The bytes to hand to `openBytes`, `null` for what is not text sealed under an item key. */
+export function itemBytes(blob: string): Bytes | null {
+    return isItemSealed(blob) ? fromBase64Url(blob.slice(ITEM.length + 1)) : null;
+}
+
 function aadOf(label: string, bind: string): Bytes {
     if (!LABEL.test(label)) throw new CryptoFailure('malformed', `Not a part name: ${label}`);
     return utf8(`deveye/item/v1\n${label}\n${bind}`);
@@ -77,7 +87,7 @@ function itemCipher(provider: CryptoProvider, key: AesKey): ItemCipher {
         );
     };
     const open = async (blob: string, label: string, bind = ''): Promise<string> => {
-        const raw = isItemSealed(blob) ? fromBase64Url(blob.slice(ITEM.length + 1)) : null;
+        const raw = itemBytes(blob);
         if (!raw) throw new CryptoFailure('malformed', 'Not sealed under an item key');
         const plain = await openBytes(raw, label, bind);
         try {
@@ -87,8 +97,7 @@ function itemCipher(provider: CryptoProvider, key: AesKey): ItemCipher {
         }
     };
     return {
-        seal: async (plain, label, bind) =>
-            `${ITEM}.${toBase64Url(await sealBytes(utf8(plain), label, bind))}`,
+        seal: async (plain, label, bind) => itemText(await sealBytes(utf8(plain), label, bind)),
         open,
         async tryOpen(blob, label, bind) {
             try {

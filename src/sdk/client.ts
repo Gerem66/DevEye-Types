@@ -94,6 +94,9 @@ export interface ClientCipher {
     protection: ClientKeyProtection;
 }
 
+/** The cipher of one item's own key, as `newItemKey` and `openItemKey` of `deveye-sdk-client` hand it. */
+export type { ItemCipher } from '../crypto/itemKey';
+
 /**
  * Who, beside the people using the feature, could open what its browser tier
  * holds here.

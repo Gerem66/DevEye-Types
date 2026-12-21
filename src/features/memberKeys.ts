@@ -1,7 +1,13 @@
 import { z } from 'zod';
-import { clientCellRefSchema, clientKeyIdSchema, sealedCellSchema } from '../domain/clientKeys';
+import {
+    clientCellRefSchema,
+    clientKeyIdSchema,
+    exportedCellSchema,
+    sealedCellSchema
+} from '../domain/clientKeys';
 import { identityPublicKeySchema, memberIdentitySchema } from '../domain/identity';
 import {
+    memberKeyCopySchema,
     memberKeyDepartureSchema,
     memberKeyGrantSchema,
     memberKeyLeaseSchema,
@@ -13,6 +19,8 @@ import { featureIdSchema } from '../domain/workspaceRole';
 
 const idSchema = z.number().int().positive();
 const cursorSchema = z.string().min(1).max(600);
+/** Where `memberKeys.export` resumes: a feature of a workspace, around the cursor of its cells. */
+const exportCursorSchema = z.string().min(1).max(1000);
 
 /**
  * The features of the active workspace that are sealed end to end, among those
@@ -309,6 +317,31 @@ export const memberKeysForget = {
     output: z.object({ lost: z.number().int().nonnegative() })
 };
 
+/**
+ * The cells the server cannot open in the shared workspaces the caller owns,
+ * for the companion file of their data export: what a feature sealed end to
+ * end keeps under its members' key. One feature of one workspace per page,
+ * with the caller's own copies of its keys, every generation still in use:
+ * the device opens them with its identity, then the cells. A feature whose
+ * key the caller does not hold comes with no copy, and its cells stay closed.
+ */
+export const memberKeysExport = {
+    command: 'memberKeys.export' as const,
+    input: z.object({ after: exportCursorSchema.optional() }),
+    output: z.object({
+        /** Where the cells of this page live; `null` when there is none. */
+        sealed: z
+            .object({
+                workspaceId: idSchema,
+                feature: z.string(),
+                copies: z.array(memberKeyCopySchema)
+            })
+            .nullable(),
+        cells: z.array(exportedCellSchema),
+        next: exportCursorSchema.nullable()
+    })
+};
+
 export const memberKeysCommands = [
     memberKeysMine,
     memberKeysStatus,
@@ -321,5 +354,6 @@ export const memberKeysCommands = [
     memberKeysRotatePut,
     memberKeysRotateFinish,
     memberKeysStale,
-    memberKeysReseal
+    memberKeysReseal,
+    memberKeysExport
 ] as const;

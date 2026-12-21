@@ -52,6 +52,22 @@ export type WorkspaceClientKey = z.infer<typeof workspaceClientKeySchema>;
 export const sealedCellSchema = z.string().regex(/^S1\.(0|[1-9][0-9]{0,9})\.[A-Za-z0-9_-]{38,}$/);
 
 /**
+ * A cell the server cannot open, for the companion file of a data export:
+ * `path` is where the server's archive left the cell empty, `key` the row
+ * within that file.
+ */
+export const exportedCellSchema = z.object({
+    path: z.string(),
+    key: z.record(z.string(), z.union([z.string(), z.number()])),
+    column: z.string(),
+    /** The opened cell holds JSON: write it as a value. */
+    json: z.boolean(),
+    feature: z.string(),
+    label: z.string(),
+    sealed: sealedCellSchema
+});
+
+/**
  * What a `conflict` refusal carries in its details when a cell came sealed
  * under a key that is no longer the current one. The device re-reads its keys
  * and seals again, once (`withClientKey` in a module's client).

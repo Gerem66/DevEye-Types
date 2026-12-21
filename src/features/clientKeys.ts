@@ -3,6 +3,7 @@ import {
     clientCellRefSchema,
     clientKeyIdSchema,
     clientKeySchema,
+    exportedCellSchema,
     sealedCellSchema,
     workspaceClientKeySchema,
     wrappedKeySchema
@@ -128,25 +129,14 @@ export const clientKeysDrop = {
 
 /**
  * The cells of the caller's personal workspace the server cannot open, for the
- * companion file of their data export: `path` is where the server's archive
- * left the cell empty, `key` the row within that file.
+ * companion file of their data export. Those of a shared workspace they own
+ * come from `memberKeys.export`.
  */
 export const clientKeysExport = {
     command: 'clientKeys.export' as const,
     input: z.object({ after: cursorSchema.optional() }),
     output: z.object({
-        cells: z.array(
-            z.object({
-                path: z.string(),
-                key: z.record(z.string(), z.union([z.string(), z.number()])),
-                column: z.string(),
-                /** The opened cell holds JSON: write it as a value. */
-                json: z.boolean(),
-                feature: z.string(),
-                label: z.string(),
-                sealed: sealedCellSchema
-            })
-        ),
+        cells: z.array(exportedCellSchema),
         next: cursorSchema.nullable()
     })
 };

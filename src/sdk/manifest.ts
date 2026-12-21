@@ -436,8 +436,13 @@ export interface FeatureManifest<Id extends FeatureId = FeatureId> {
      * server. The host then renders a « Chiffrement » tab in the feature's
      * settings there, and your view goes behind `ClientKeyGate`: a member
      * without password-based encryption no longer opens a sealed feature.
+     *
+     * `renewalAdvice`: what to do about what a member who left has already
+     * read, which renewing the key does not take back. An imperative clause in
+     * French without a capital or a full stop, shown in that tab after
+     * « Ce que {pseudo} a déjà lu reste connu de cette personne : ».
      */
-    clientTier?: { memberKeys: true };
+    clientTier?: { memberKeys: true; renewalAdvice?: string };
 
     /** Settings tabs, per scope. Omit a scope to render no settings there. */
     settings?: {
@@ -571,6 +576,16 @@ export function validateManifest(m: FeatureManifest): void {
             fail(m.id, 'accountOnly modules have no tile, topbar widget or settings');
         }
         if (m.clientTier) fail(m.id, 'accountOnly modules live in no shared workspace');
+    }
+    const advice = m.clientTier?.renewalAdvice;
+    if (
+        advice !== undefined &&
+        (!advice.trim() || advice.length > 120 || /[.!?]\s*$/.test(advice))
+    ) {
+        fail(
+            m.id,
+            'clientTier.renewalAdvice is a clause of 120 characters at most, without a full stop'
+        );
     }
 
     const extras = m.extraPermissions ?? [];

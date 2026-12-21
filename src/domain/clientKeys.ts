@@ -51,6 +51,24 @@ export type WorkspaceClientKey = z.infer<typeof workspaceClientKeySchema>;
  */
 export const sealedCellSchema = z.string().regex(/^S1\.(0|[1-9][0-9]{0,9})\.[A-Za-z0-9_-]{38,}$/);
 
+/**
+ * What a `conflict` refusal carries in its details when a cell came sealed
+ * under a key that is no longer the current one. The device re-reads its keys
+ * and seals again, once (`withClientKey` in a module's client).
+ */
+export const STALE_KEY_DETAILS = { staleKey: true } as const;
+
+/** Whether a refused command failed for that reason alone. */
+export function isStaleKeyRefusal(error: unknown): boolean {
+    const refusal = error as { code?: unknown; details?: unknown } | null;
+    return (
+        typeof refusal === 'object' &&
+        refusal !== null &&
+        refusal.code === 'conflict' &&
+        (refusal.details as { staleKey?: unknown } | null | undefined)?.staleKey === true
+    );
+}
+
 /** A cell by where it lives. Opaque to the device, which hands it back as it came. */
 export const clientCellRefSchema = z.string().min(1).max(600);
 

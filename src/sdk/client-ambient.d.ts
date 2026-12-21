@@ -761,6 +761,18 @@ declare module 'deveye-sdk-client' {
          */
         ensure(): Promise<ClientCipher>;
     };
+    /**
+     * Runs `run` with the cipher of your feature's browser tier, as
+     * `clientCipher()` gives it. Seal and send inside it: when the server
+     * refuses a cell because its key was renewed in the meantime, this tab
+     * re-reads its keys and `run` is called once more with the new cipher.
+     * Any other failure, and a second refusal, is thrown as it came.
+     */
+    export function withClientKey<T>(
+        manifest: FeatureManifest,
+        run: (cipher: ClientCipher) => Promise<T>,
+        opts?: { scope?: 'workspace' | 'account' }
+    ): Promise<T>;
     /** What `clientCipher()` rejects with when no gesture of this tab can open the key. */
     export class ClientKeyUnavailableError extends Error {
         readonly status: Extract<ClientKeyStatus, { state: 'waiting' | 'blocked' }>;

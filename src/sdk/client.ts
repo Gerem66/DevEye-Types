@@ -62,7 +62,8 @@ export interface AccountViewProps {
  *
  * Ask for it at each gesture and keep nothing: an account that asks for its
  * password on every action is prompted here, and a cipher kept around would
- * skip that.
+ * skip that. A key can also be renewed under an open view: seal and send
+ * inside `withClientKey`, which seals again under the new one.
  */
 export interface ClientCipher {
     /** Seals under the current key. `label` says what the cell holds in your feature, as declared. */

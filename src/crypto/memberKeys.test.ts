@@ -9,6 +9,7 @@ import {
     openMemberKey,
     openMemberKeyBytes,
     openMemberKeys,
+    renewMemberKey,
     resealStaleCells,
     sealMemberKey,
     shareMemberKey,
@@ -277,6 +278,48 @@ for (const provider of PROVIDERS) {
             );
             assert.equal(granted, 2);
             assert.deepEqual(stored, [{ slot: SLOT, userIds: [2, 3] }]);
+        });
+
+        it('is renewed as a key of its own, sealed for the caller and whoever may still open the feature', async () => {
+            const [owner, guest, gone] = [
+                await member(provider, 1),
+                await member(provider, 2),
+                await member(provider, 3)
+            ];
+            const senderKey = toBase64Url(owner.publicKey);
+            const before = await newMemberKey(provider, SLOT, owner);
+            const next = { ...SLOT, kid: 3 };
+            const copies = await renewMemberKey(provider, next, owner, [
+                named(guest),
+                // The caller is sealed for once, even when the server lists it.
+                named(owner),
+                { userId: 9, publicKey: 'not a key' }
+            ]);
+            assert.deepEqual(
+                copies.map((c) => c.userId),
+                [1, 2]
+            );
+            const own = await openMemberKey(
+                provider,
+                next,
+                owner,
+                owner.publicKey,
+                copies[0].sealed
+            );
+            const handed = await openMemberKey(
+                provider,
+                next,
+                guest,
+                owner.publicKey,
+                copies[1].sealed
+            );
+            assert.equal(await sameKey(provider, own, handed), true);
+            assert.equal(await sameKey(provider, own, before.key), false);
+            // What the member who left still holds opens no copy of the new key.
+            const kept = await openMemberKeys(provider, SLOT, gone, [
+                { kid: 3, sealed: copies[1].sealed, senderKey }
+            ]);
+            assert.equal(kept.size, 0);
         });
     });
 }

@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import type { ZodType } from 'zod';
 import type { ErrorCode } from '../protocol/error';
+import { STALE_KEY_DETAILS } from '../domain/clientKeys';
 import { DEFAULT_METRIC_INTERVAL_SECONDS } from '../domain/device';
 import type { ItemAccess } from '../domain/sharing';
 import type { PathExclusion } from '../domain/pathExclusions';
@@ -841,7 +842,11 @@ export function createTestContext<Repo = undefined>(
                 }
                 if (kid !== (overrides.clientKid ?? 1)) {
                     return Promise.reject(
-                        new FeatureError('conflict', 'This cell is sealed under an older key')
+                        new FeatureError(
+                            'conflict',
+                            'This cell is sealed under an older key',
+                            STALE_KEY_DETAILS
+                        )
                     );
                 }
                 return Promise.resolve();

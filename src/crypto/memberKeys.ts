@@ -259,6 +259,31 @@ export async function newMemberKey(
 }
 
 /**
+ * Draws the next generation of a feature key, once a member who held the
+ * current one may no longer open the feature, and seals it for the caller and
+ * for each recipient: the members who may still open it. Nothing of the
+ * previous key goes into the new one. The caller's own copy comes first; a
+ * recipient whose public key is not one is left out, and waits.
+ */
+export async function renewMemberKey(
+    provider: CryptoProvider,
+    slot: MemberKeySlot,
+    self: MemberSelf,
+    recipients: readonly MemberRecipient[]
+): Promise<SealedMemberKey[]> {
+    const raw = provider.randomBytes(AES_KEY_BYTES);
+    try {
+        const others = recipients.filter((recipient) => recipient.userId !== self.userId);
+        return [
+            { userId: self.userId, sealed: await sealMemberKey(provider, slot, self, self, raw) },
+            ...(await sealForAll(provider, slot, self, others, raw))
+        ];
+    } finally {
+        raw.fill(0);
+    }
+}
+
+/**
  * Seals for each recipient the key the caller holds a copy of. The key passes
  * through this function's memory, and nowhere else.
  */

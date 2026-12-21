@@ -43,6 +43,28 @@ export const memberKeyGrantSchema = z.object({
 export const memberKeyStandingSchema = z.enum(['holder', 'waiting', 'blocked']);
 export type MemberKeyStanding = z.infer<typeof memberKeyStandingSchema>;
 
+/**
+ * The device at work on a key: drawing its next generation, or sealing cells
+ * under the current one. It holds a lease, renewed at each step; a tab that
+ * closes lets it run out, and another holder's device takes over.
+ */
+export const memberKeyLeaseSchema = z.object({
+    userId: userIdSchema,
+    /** Seconds. */
+    until: z.number().int()
+});
+export type MemberKeyLease = z.infer<typeof memberKeyLeaseSchema>;
+
+/** A member who held the key of a feature and may no longer open it. */
+export const memberKeyDepartureSchema = z.object({
+    /** `null` once the account is gone. */
+    userId: userIdSchema.nullable(),
+    username: z.string().nullable(),
+    /** Seconds. */
+    at: z.number().int()
+});
+export type MemberKeyDeparture = z.infer<typeof memberKeyDepartureSchema>;
+
 /** A feature sealed end to end in a workspace, as one of its members sees it. */
 export const sealedFeatureSchema = z.object({
     feature: z.string(),
@@ -55,6 +77,20 @@ export const sealedFeatureSchema = z.object({
     /** When the caller started waiting, in seconds; `null` once it holds the current key. */
     since: z.number().int().nullable(),
     /** The cells of this feature not under the current key yet. */
-    stale: z.number().int().nonnegative()
+    stale: z.number().int().nonnegative(),
+    /** Among them, those under a key the server holds: it could still read them. */
+    escrowed: z.number().int().nonnegative(),
+    /**
+     * Since when the key is due for renewal, in seconds: a member who held it
+     * may no longer open the feature.
+     */
+    renewalDue: z.number().int().nullable(),
+    /** The device at work on this key, if any. */
+    renewing: memberKeyLeaseSchema.nullable(),
+    /**
+     * The caller's device is one that renews the key and seals cells under
+     * it: the caller holds the current key and may write to the feature.
+     */
+    canRenew: z.boolean()
 });
 export type SealedFeature = z.infer<typeof sealedFeatureSchema>;

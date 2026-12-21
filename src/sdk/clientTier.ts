@@ -45,7 +45,8 @@ export interface SdkClientTier {
      * Call it on every cell a command receives, before storing it. Throws
      * `validation` for what is not a cell of the browser tier, and `conflict`
      * for a cell sealed under a key that is no longer the current one: the
-     * device re-reads its keys and seals again.
+     * device re-reads its keys and seals again, which `withClientKey` does
+     * for a command sent from inside it.
      */
     assertFresh(blob: string): Promise<void>;
 }

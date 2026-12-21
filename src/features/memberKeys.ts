@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { clientCellRefSchema, clientKeyIdSchema, sealedCellSchema } from '../domain/clientKeys';
 import { identityPublicKeySchema, memberIdentitySchema } from '../domain/identity';
 import {
+    memberKeyDepartureSchema,
     memberKeyGrantSchema,
+    memberKeyLeaseSchema,
     memberKeyStandingSchema,
     sealedFeatureSchema,
     sealedMemberKeySchema
@@ -49,13 +51,29 @@ export const memberKeysStatus = {
                  * who held it may no longer open the feature.
                  */
                 renewalDue: z.number().int().nullable(),
+                /** Those members: who the key is due for renewal after. */
+                departed: z.array(memberKeyDepartureSchema),
+                /** The last renewal, and the members it followed the departure of. */
+                renewed: z
+                    .object({
+                        /** Seconds. */
+                        at: z.number().int(),
+                        departed: z.array(memberKeyDepartureSchema)
+                    })
+                    .nullable(),
+                /** The device at work on this key, if any. */
+                renewing: memberKeyLeaseSchema.nullable(),
                 /** The cells not under the current key yet. */
-                stale: z.number().int().nonnegative()
+                stale: z.number().int().nonnegative(),
+                /** Among them, those under a key the server holds. */
+                escrowed: z.number().int().nonnegative()
             })
             .nullable(),
         members: z.array(z.object({ userId: idSchema, standing: memberKeyStandingSchema })),
         /** The caller may seal this feature: it manages the workspace, writes to the feature and has an identity. */
         canEnable: z.boolean(),
+        /** The caller's device renews the key and seals cells under it: it holds the current key and writes to the feature. */
+        canRenew: z.boolean(),
         /** The id the first key takes: what `memberKeys.enable` expects. */
         nextKid: clientKeyIdSchema
     })
@@ -81,8 +99,10 @@ export const memberKeysEnable = {
 };
 
 /**
- * The keys the caller holds while members wait for them, across its shared
- * workspaces: what its device hands over as soon as it is unlocked.
+ * What the caller's device owes its shared workspaces as soon as it is
+ * unlocked: the keys it holds while members wait for them, to hand over, and
+ * the features whose key it should renew or whose cells it should seal under
+ * the current key (`memberKeys.rotateBegin`).
  */
 export const memberKeysPending = {
     command: 'memberKeys.pending' as const,
@@ -100,6 +120,18 @@ export const memberKeysPending = {
                     senderKey: identityPublicKeySchema
                 }),
                 waiting: z.array(memberIdentitySchema)
+            })
+        ),
+        renewals: z.array(
+            z.object({
+                workspaceId: idSchema,
+                feature: z.string(),
+                /** The cells not under the current key: a pass that left as many behind is not worth another. */
+                stale: z.number().int().nonnegative(),
+                /** Seconds; `null` when only cells are left to seal. */
+                renewalDue: z.number().int().nullable(),
+                /** The device already at it: nothing to do before its lease runs out. */
+                renewing: memberKeyLeaseSchema.nullable()
             })
         )
     })
@@ -122,9 +154,72 @@ export const memberKeysGrant = {
 };
 
 /**
+ * Take the lease on the key of a sealed feature of the active workspace, and
+ * learn what this device should do under it. Takes an unlocked session, write
+ * access to the feature and a copy of its current key.
+ *
+ * - `key`: a member who held the key may no longer open the feature. Draw the
+ *   next generation, seal it for the caller and for `recipients`, and store it
+ *   (`memberKeys.rotatePut`).
+ * - `cells`: cells are not under the current key. Seal them there
+ *   (`memberKeys.stale`, `memberKeys.reseal`), then `memberKeys.rotateFinish`.
+ * - `busy`: another device holds the lease until `until`; nothing to do before.
+ * - `idle`: nothing is due, and no lease was taken.
+ *
+ * The lease runs five minutes and is renewed by each step. Once it has run
+ * out, any holder who may write takes over where the other stopped.
+ */
+export const memberKeysRotateBegin = {
+    command: 'memberKeys.rotateBegin' as const,
+    input: z.object({ feature: featureIdSchema }),
+    output: z.discriminatedUnion('step', [
+        z.object({ step: z.literal('idle') }),
+        z.object({ step: z.literal('busy'), lease: memberKeyLeaseSchema }),
+        z.object({
+            step: z.literal('key'),
+            /** The id the new key takes: what `memberKeys.rotatePut` expects. */
+            kid: clientKeyIdSchema,
+            /** The other members who may open the feature and have an identity. */
+            recipients: z.array(memberIdentitySchema),
+            lease: memberKeyLeaseSchema
+        }),
+        z.object({ step: z.literal('cells'), lease: memberKeyLeaseSchema })
+    ])
+};
+
+/**
+ * Store the next generation of a feature key, drawn under the caller's lease:
+ * it becomes the one cells are sealed under, the previous one only reads what
+ * waits to be sealed again, and the key is no longer due for renewal. `copies`
+ * must hold the caller's own; a copy for a member who may not open the feature
+ * is skipped. `conflict` when `kid` is not the next one, or the lease is not
+ * the caller's: start again from `memberKeys.rotateBegin`.
+ */
+export const memberKeysRotatePut = {
+    command: 'memberKeys.rotatePut' as const,
+    input: z.object({
+        feature: featureIdSchema,
+        kid: clientKeyIdSchema,
+        copies: z.array(memberKeyGrantSchema).min(1).max(500)
+    }),
+    output: z.object({ kid: clientKeyIdSchema, holders: z.number().int().positive() })
+};
+
+/**
+ * End the caller's lease. Every previous key no cell is left under is dropped,
+ * with its copies. `done` is false while cells remain that this device could
+ * not open: another holder's device will.
+ */
+export const memberKeysRotateFinish = {
+    command: 'memberKeys.rotateFinish' as const,
+    input: z.object({ feature: featureIdSchema }),
+    output: z.object({ done: z.boolean(), stale: z.number().int().nonnegative() })
+};
+
+/**
  * A page of the cells of a sealed feature that are not under its current key,
  * for a holder's device to seal there: as `clientKeys.stale`, for the active
- * shared workspace. Needs write access to the feature and a copy of its key.
+ * shared workspace. Needs the lease on the key (`memberKeys.rotateBegin`).
  */
 export const memberKeysStale = {
     command: 'memberKeys.stale' as const,
@@ -164,6 +259,9 @@ export const memberKeysCommands = [
     memberKeysEnable,
     memberKeysPending,
     memberKeysGrant,
+    memberKeysRotateBegin,
+    memberKeysRotatePut,
+    memberKeysRotateFinish,
     memberKeysStale,
     memberKeysReseal
 ] as const;

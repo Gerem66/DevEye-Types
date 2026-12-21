@@ -691,10 +691,12 @@ export {
     clientKeySchema,
     clientKeyStateSchema,
     heldKeySchema,
+    isStaleKeyRefusal,
     recoveryCopySchema,
     restoredKeySchema,
     rewrappedKeySchema,
     sealedCellSchema,
+    STALE_KEY_DETAILS,
     surrenderedKeySchema,
     workspaceClientKeySchema,
     wrappedKeySchema
@@ -730,12 +732,20 @@ export {
 } from './features/identity';
 export {
     memberKeyCopySchema,
+    memberKeyDepartureSchema,
     memberKeyGrantSchema,
+    memberKeyLeaseSchema,
     memberKeyStandingSchema,
     sealedFeatureSchema,
     sealedMemberKeySchema
 } from './domain/memberKeys';
-export type { MemberKeyCopy, MemberKeyStanding, SealedFeature } from './domain/memberKeys';
+export type {
+    MemberKeyCopy,
+    MemberKeyDeparture,
+    MemberKeyLease,
+    MemberKeyStanding,
+    SealedFeature
+} from './domain/memberKeys';
 export {
     memberKeysCommands,
     memberKeysEnable,
@@ -743,6 +753,9 @@ export {
     memberKeysMine,
     memberKeysPending,
     memberKeysReseal,
+    memberKeysRotateBegin,
+    memberKeysRotateFinish,
+    memberKeysRotatePut,
     memberKeysStale,
     memberKeysStatus
 } from './features/memberKeys';

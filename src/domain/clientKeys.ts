@@ -69,8 +69,10 @@ export const exportedCellSchema = z.object({
 
 /**
  * What a `conflict` refusal carries in its details when a cell came sealed
- * under a key that is no longer the current one. The device re-reads its keys
- * and seals again, once (`withClientKey` in a module's client).
+ * under a key the server takes no cell under: one that is no longer the
+ * current one, or one the account's recovery code does not cover yet. The
+ * device re-reads its keys and seals again, once (`withClientKey` in a
+ * module's client).
  */
 export const STALE_KEY_DETAILS = { staleKey: true } as const;
 

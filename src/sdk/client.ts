@@ -64,6 +64,11 @@ export interface AccountViewProps {
  * password on every action is prompted here, and a cipher kept around would
  * skip that. A key can also be renewed under an open view: seal and send
  * inside `withClientKey`, which seals again under the new one.
+ *
+ * No cipher is handed out while the account has a recovery code that does not
+ * cover its keys: what you sealed would be lost with a forgotten password.
+ * The person is asked to note a new code first, and the call resolves once
+ * they have.
  */
 export interface ClientCipher {
     /** Seals under the current key. `label` says what the cell holds in your feature, as declared. */
@@ -71,16 +76,18 @@ export interface ClientCipher {
     /** Throws on a cell this device does not open. */
     open(blob: string, label: string): Promise<string>;
     /**
-     * `null` for a cell this device does not open: one sealed under a key
-     * that was lost with a forgotten password, or one that is not a cell.
+     * `null` for a cell this device does not open: one sealed under a key it
+     * does not hold, or one that is not a cell.
      */
     tryOpen(blob: string, label: string): Promise<string | null>;
     /**
-     * Whether a cell is sealed under a key that no longer exists: one lost
-     * with a forgotten password, or one a shared workspace gave up once no
-     * member held it. Nothing will open it again, on this device or another:
-     * that is when to offer deleting what it held. A cell `tryOpen` returns
-     * `null` for without this being true may open later.
+     * Whether a cell is sealed under a key that no longer exists: one a
+     * shared workspace gave up once no member held it. Nothing will open it
+     * again, on this device or another: that is when to offer deleting what
+     * it held. A cell `tryOpen` returns `null` for without this being true
+     * may open later. Never true under an account's own keys: one lost with a
+     * forgotten password sealed nothing, since no cipher is handed out on a
+     * key the recovery code does not cover.
      */
     isLost(blob: string): boolean;
     /** Who else could open what this cipher seals. Say no more than it does. */
@@ -110,8 +117,10 @@ export type ClientKeyProtection = 'escrowed' | 'zeroKnowledge' | 'endToEnd';
  *
  * - `ready`: the tab can seal and open. `rotating` while cells are still being
  *   moved under the current key.
- * - `locked`: the account's password opens the key, and this tab does not have
- *   it: `ensure()` prompts.
+ * - `locked`: the person has to act before this tab can use the key, and
+ *   `ensure()` asks them: for the account's password when the tab does not
+ *   hold it, or to note a new recovery code when the account's does not cover
+ *   its keys yet.
  * - `waiting`: the feature is sealed end to end and no member has handed this
  *   account its copy yet. `holders` are the members who can, `since` when the
  *   wait started (seconds).

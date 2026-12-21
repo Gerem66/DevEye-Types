@@ -21,8 +21,8 @@ export const clientKeysMine = {
         userId: z.number().int().positive(),
         keys: z.array(clientKeySchema),
         /**
-         * The ids of the keys that were lost with a forgotten password: what
-         * they sealed will not open again.
+         * The ids of the keys that were lost with a forgotten password: they
+         * are not given to another key. They sealed nothing.
          */
         lost: z.array(clientKeyIdSchema)
     })
@@ -33,7 +33,8 @@ export const clientKeysMine = {
  * encryption on: the server refuses to hold a key it was meant not to know.
  * `kid` must be the next one (`conflict` otherwise: re-read and retry), and the
  * key before it starts retiring. `recoveryWrapped` is required when the account
- * has a recovery code the device knows.
+ * has a recovery code the device knows. Without it, an account that has a
+ * recovery code gets no cell stored under this key until a new code covers it.
  */
 export const clientKeysCreate = {
     command: 'clientKeys.create' as const,

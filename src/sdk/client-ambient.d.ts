@@ -756,7 +756,8 @@ declare module 'deveye-sdk-client' {
         cipher: ClientCipher | null;
         /**
          * The cipher, as `clientCipher()` gives it: prompts for the password
-         * when the tab is locked, and rejects with
+         * when the tab is locked, has a new recovery code noted when the
+         * account's does not cover its keys, and rejects with
          * {@link ClientKeyUnavailableError} while the key waits or is blocked.
          */
         ensure(): Promise<ClientCipher>;
@@ -764,8 +765,9 @@ declare module 'deveye-sdk-client' {
     /**
      * Runs `run` with the cipher of your feature's browser tier, as
      * `clientCipher()` gives it. Seal and send inside it: when the server
-     * refuses a cell because its key was renewed in the meantime, this tab
-     * re-reads its keys and `run` is called once more with the new cipher.
+     * refuses a cell because its key was renewed in the meantime, or is not
+     * covered by the account's recovery code yet, this tab re-reads its keys
+     * and `run` is called once more with the new cipher.
      * Any other failure, and a second refusal, is thrown as it came.
      */
     export function withClientKey<T>(

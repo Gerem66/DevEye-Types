@@ -4,6 +4,8 @@ import {
     liveCursorSchema,
     livePathSchema,
     livePeerSchema,
+    liveSealedCursorSchema,
+    liveSealedSaySchema,
     liveTopicSchema
 } from '../domain/live';
 import { userColorSchema } from '../domain/user';
@@ -37,9 +39,13 @@ export const LIVE_CURSOR_COMMAND = 'live.cursor' as const;
  * le lieu vient du dernier `live.here`. `cursor: null` = le pointeur a quitté la
  * surface. `channel` nomme la surface d'une vue, `null` celle de la popup : une
  * trame qui nomme un canal où la connexion n'est pas assise est ignorée.
+ *
+ * Dans un canal scellé la position arrive scellée, et là seulement : le serveur
+ * y ignore une position en clair, et ignore partout ailleurs une position
+ * scellée.
  */
 export const liveCursorFrameSchema = z.object({
-    cursor: liveCursorSchema.nullable(),
+    cursor: z.union([liveCursorSchema, liveSealedCursorSchema]).nullable(),
     channel: liveCursorChannelSchema.nullable()
 });
 export type LiveCursorFrame = z.infer<typeof liveCursorFrameSchema>;
@@ -91,14 +97,18 @@ export const SAY_MAX_LENGTH = 140;
  */
 export const SAY_MAX_LINES = 10;
 
-const sayTextSchema = z
+/** Le texte d'une bulle, tel qu'il s'affiche : ce qu'un navigateur vérifie aussi d'une bulle qu'il rouvre. */
+export const liveSayTextSchema = z
     .string()
     .max(SAY_MAX_LENGTH)
     .refine((text) => text.split('\n').length <= SAY_MAX_LINES, {
         message: `Au plus ${SAY_MAX_LINES} lignes`
     });
 
-export const liveSayFrameSchema = z.object({ message: sayTextSchema.nullable() });
+/** Scellé dans un canal scellé, en clair ailleurs : même règle que les positions. */
+export const liveSayFrameSchema = z.object({
+    message: z.union([liveSayTextSchema, liveSealedSaySchema]).nullable()
+});
 export type LiveSayFrame = z.infer<typeof liveSayFrameSchema>;
 
 /** Ce que disent les pairs situés au **même chemin exactement**. */
@@ -109,7 +119,7 @@ export const liveSaysPushSchema = z.object({
         z.object({
             connId: z.string().min(1),
             userId: z.number().int().positive(),
-            text: sayTextSchema
+            text: z.union([liveSayTextSchema, liveSealedSaySchema])
         })
     )
 });
@@ -142,7 +152,7 @@ export const liveCursorsPushSchema = z.object({
              * `null` sur la popup, où il se lit dans les membres de l'espace.
              */
             name: z.string().nullable(),
-            cursor: liveCursorSchema
+            cursor: z.union([liveCursorSchema, liveSealedCursorSchema])
         })
     )
 });

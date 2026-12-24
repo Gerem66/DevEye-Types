@@ -1772,6 +1772,25 @@ declare module 'deveye-sdk-client' {
      */
     export function useRequestPopupWidth(px: number | null): void;
     /**
+     * Seals what a sealed cursor channel carries, under a key the server does
+     * not hold (the item's). DevEye hands `seal` a text of fixed length, so
+     * that the size of a frame says nothing, and checks what `open` returns.
+     */
+    export interface LiveCursorCodec {
+        /**
+         * The sealed text: at most 512 characters for a position (96 in the
+         * clear), 2048 for a bubble (842). A rejection drops the frame.
+         */
+        seal(plain: string): Promise<string>;
+        /**
+         * What the connection `connId` sealed; `null` for what does not open.
+         * Bind your seal to the sender's connection id (your server's
+         * `joinCursors` returned yours), or the server could show one
+         * peer's position as another's.
+         */
+        open(sealed: string, connId: string): Promise<string | null>;
+    }
+    /**
      * A view's own cursor surface: where DevEye's live cursors are placed,
      * instead of the popup. For a canvas each viewer pans and zooms, where a
      * point relative to the popup designates nothing. Your coordinates are
@@ -1780,6 +1799,12 @@ declare module 'deveye-sdk-client' {
     export interface LiveCursorSurface {
         /** The cursor channel your server seated this connection in (`ctx.live.joinCursors`). */
         channel: string;
+        /**
+         * Required in a channel seated `sealed`, and only there: DevEye seals
+         * each position and each bubble with it before sending, and opens the
+         * peers' with it.
+         */
+        codec?: LiveCursorCodec;
         /** A screen point (client pixels) in your coordinates; `null` off the surface. */
         fromScreen(clientX: number, clientY: number): { x: number; y: number } | null;
         /** Back to client pixels; `null` where the surface does not show it. */
@@ -1796,17 +1821,21 @@ declare module 'deveye-sdk-client' {
      */
     export function useLiveCursorSurface(surface: LiveCursorSurface | null): void;
     /**
-     * Switches DevEye's live cursors off for the calling view while `active`:
-     * nothing is sent, nothing is shown, the bubble does not open. For a
-     * screen where the path of the pointer tells the content (a drawing the
-     * server must not read): without it, a view that declares no surface
-     * falls back to the popup's cursors.
+     * Switches the popup's cursors off for the calling view while `active`:
+     * unless the view declares a surface of its own, nothing is sent, nothing
+     * is shown, the bubble does not open. For a screen where the path of the
+     * pointer tells the content (a drawing the server must not read): keep it
+     * active for as long as the screen is open, and the only cursors are
+     * those of its sealed surface, once it has one to declare. Without it, a
+     * view that declares no surface falls back to the popup's cursors, in
+     * the clear.
      */
     export function useLiveCursorsOff(active: boolean): void;
     /**
      * The peers' raw positions in `channel`, as they arrive (about twenty times
      * a second), for what your view draws with them (a laser trail). DevEye
-     * draws the cursors themselves.
+     * draws the cursors themselves. In a sealed channel they come opened by
+     * the surface's `codec`, without those that did not open.
      */
     export function onLiveCursors(
         channel: string,

@@ -600,6 +600,9 @@ export type {
     ShortcutTemplate
 } from './domain/home';
 export {
+    isLiveSealed,
+    LIVE_SEALED_CURSOR_MAX,
+    LIVE_SEALED_SAY_MAX,
     liveCursorChannelSchema,
     liveCursorKindSchema,
     liveCursorSchema,
@@ -607,6 +610,8 @@ export {
     livePathSchema,
     livePathSegmentSchema,
     livePeerSchema,
+    liveSealedCursorSchema,
+    liveSealedSaySchema,
     liveTopicSchema,
     nativeLiveTopicSchema,
     segmentKind,
@@ -620,6 +625,7 @@ export type {
     LivePath,
     LivePathGate,
     LivePeer,
+    LiveSealed,
     LiveTopic,
     NativeLiveTopic
 } from './domain/live';
@@ -640,6 +646,7 @@ export {
     livePeersPushSchema,
     liveSayFrameSchema,
     liveSaysPushSchema,
+    liveSayTextSchema,
     liveTypersPushSchema,
     liveTypingFrameSchema,
     SAY_MAX_LENGTH,

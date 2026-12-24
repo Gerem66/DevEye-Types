@@ -95,6 +95,27 @@ export const liveCursorSchema = z.object({
 });
 export type LiveCursor = z.infer<typeof liveCursorSchema>;
 
+/** Ce qu'une position scellée ne dépasse pas : elle est de taille fixe, la marge est pour le sceau du module. */
+export const LIVE_SEALED_CURSOR_MAX = 512;
+/** Ce qu'une bulle scellée ne dépasse pas, pour la même raison. */
+export const LIVE_SEALED_SAY_MAX = 2048;
+
+const sealedFrame = (max: number) => z.object({ sealed: z.string().min(1).max(max) }).strict();
+
+/**
+ * Une position que le navigateur a scellée : le serveur la relaie entre les
+ * connexions d'un canal scellé (`ctx.live.joinCursors(clé, { sealed: true })`)
+ * sans pouvoir la lire. Jamais dans le roster, qui part à toute la salle.
+ */
+export const liveSealedCursorSchema = sealedFrame(LIVE_SEALED_CURSOR_MAX);
+/** Le texte d'une bulle, scellé de la même façon. */
+export const liveSealedSaySchema = sealedFrame(LIVE_SEALED_SAY_MAX);
+export type LiveSealed = z.infer<typeof liveSealedSaySchema>;
+
+export function isLiveSealed(value: unknown): value is LiveSealed {
+    return typeof value === 'object' && value !== null && 'sealed' in value;
+}
+
 /**
  * Un canal de curseurs, `feature:clé` : ceux qui partagent la surface d'une vue
  * plutôt que celle de la popup, d'où que vienne leur connexion. Seul le serveur

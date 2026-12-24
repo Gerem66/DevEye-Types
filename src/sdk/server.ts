@@ -1256,11 +1256,20 @@ export interface SdkContextLive {
      * {@link SdkContextLive.leaveCursors}, a switch to another workspace, the
      * loss of `read` on your feature or the socket closing.
      *
+     * `sealed` makes it a channel the server relays without reading, for an
+     * item the browser encrypts: the client's surface must then carry a
+     * `codec` (`LiveCursorSurface`). There the host drops any position or
+     * bubble that arrives in the clear, and anywhere else any that arrives
+     * sealed. Give the same answer to every caller of one channel.
+     *
      * Resolves with the channel to hand the client and the caller's
      * connection id, the one its cursor carries to the others; `null` outside
      * a browser socket (a test), where there is nothing to seat.
      */
-    joinCursors(key: string): Promise<{ channel: string; connId: string } | null>;
+    joinCursors(
+        key: string,
+        opts?: { sealed?: boolean }
+    ): Promise<{ channel: string; connId: string } | null>;
     /** Gets the caller's connection out of the cursor channel `key`, if it sits there. */
     leaveCursors(key: string): void;
     /**

@@ -183,6 +183,8 @@ export interface RecordedCalls {
 export interface RecordedContextCalls extends RecordedCalls {
     /** Updates reported through `progress`, in order. */
     progress: CommandProgress[];
+    /** Cursor channels the handler asked a seat in (`live.joinCursors`), in order: nobody is seated here. */
+    cursorSeats: { key: string; sealed: boolean }[];
 }
 
 function recordingNotify(
@@ -637,7 +639,8 @@ export function createTestContext<Repo = undefined>(
         livePublishes: [],
         accountChanges: [],
         pendingChanges: 0,
-        progress: []
+        progress: [],
+        cursorSeats: []
     };
     const isOwner = overrides.isOwner ?? true;
     const workspaceId = overrides.workspaceId ?? 1;
@@ -744,7 +747,10 @@ export function createTestContext<Repo = undefined>(
                 recorded.livePublishes.push({ workspaceId, event, payload });
             },
             // No browser socket here, as in a test of the real host: nobody to seat.
-            joinCursors: () => Promise.resolve(null),
+            joinCursors(key, opts) {
+                recorded.cursorSeats.push({ key, sealed: opts?.sealed === true });
+                return Promise.resolve(null);
+            },
             leaveCursors: () => undefined,
             accountChanged(userId) {
                 recorded.accountChanges.push(userId);

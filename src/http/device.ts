@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { devicePlatformSchema, devicePublicKeySchema, deviceSchema } from '../domain/device';
+import { bootTaskStateSchema } from './status';
 
 /**
  * Device linking & enrollment (HTTP, distinct from the user feature protocol).
@@ -192,10 +193,18 @@ export type AgentTargetStatus = z.infer<typeof agentTargetStatusSchema>;
 export const agentTargetsResponseSchema = z.object({
     /**
      * DevEye version the served binaries were built from (from the synced
-     * manifest), or `null` if nothing has been synced yet. The UI warns when it
-     * differs from its own build version (`__APP_VERSION__`).
+     * manifest), or `null` if nothing has been synced yet.
      */
     agentVersion: z.string().nullable(),
+    /** DevEye version this server runs: the one its agents should be built from. */
+    serverVersion: z.string(),
+    /**
+     * Where the boot-time agent sync stands. `pending` and `running`: still
+     * fetching, the served set may change. `done`: the served set matches
+     * `serverVersion`. `warning`: it settled on another version. `error`: it
+     * has nothing to serve.
+     */
+    sync: bootTaskStateSchema,
     targets: z.array(agentTargetStatusSchema)
 });
 

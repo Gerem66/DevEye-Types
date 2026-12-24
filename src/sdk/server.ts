@@ -2107,6 +2107,12 @@ export interface SdkE2eContext<Repo = unknown> {
      * account's personal workspace, or of the shared workspace named.
      */
     clientCipher(opts?: { workspaceId?: number }): Promise<CellCipher>;
+    /**
+     * Draws a new browser-tier key for the account, as its device does: the
+     * previous one retires, and `clientCipher()` seals under the new one while
+     * it still opens what the others sealed. Needs `passwordEncrypted`.
+     */
+    renewClientKey(): Promise<void>;
     repo: Repo;
     origins: SdkOrigins;
     /** Aborted when the administrator stops the run or a timeout fires. */
@@ -2145,6 +2151,12 @@ export interface SdkE2eScenario<Repo = unknown> {
      * deleted with all it owns.
      */
     moderator?: boolean;
+    /**
+     * Opens the throwaway account encrypted by its password, as a user who
+     * turned that on: the browser tier of its personal workspace then seals
+     * under a key the server does not keep.
+     */
+    passwordEncrypted?: boolean;
     steps: readonly SdkE2eStep<Repo>[];
 }
 

@@ -441,8 +441,14 @@ export interface FeatureManifest<Id extends FeatureId = FeatureId> {
      * read, which renewing the key does not take back. An imperative clause in
      * French without a capital or a full stop, shown in that tab after
      * « Ce que {pseudo} a déjà lu reste connu de cette personne : ».
+     *
+     * `covers`: what the key protects, when that is not everything the feature
+     * holds in the workspace (sealed boards among ordinary ones). A French
+     * plural with its article, without a capital or a full stop
+     * (« les tableaux chiffrés »). The tab then says the rest stays open to
+     * every member, and `ClientKeyGate` goes around those items only.
      */
-    clientTier?: { memberKeys: true; renewalAdvice?: string };
+    clientTier?: { memberKeys: true; renewalAdvice?: string; covers?: string };
 
     /** Settings tabs, per scope. Omit a scope to render no settings there. */
     settings?: {
@@ -585,6 +591,17 @@ export function validateManifest(m: FeatureManifest): void {
         fail(
             m.id,
             'clientTier.renewalAdvice is a clause of 120 characters at most, without a full stop'
+        );
+    }
+
+    const covers = m.clientTier?.covers;
+    if (
+        covers !== undefined &&
+        (!covers.trim() || covers.length > 60 || /[.!?]\s*$/.test(covers))
+    ) {
+        fail(
+            m.id,
+            'clientTier.covers is a noun phrase of 60 characters at most, without a full stop'
         );
     }
 

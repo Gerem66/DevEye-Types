@@ -1198,9 +1198,15 @@ declare module 'deveye-sdk-client' {
         clientCipher(opts?: { scope?: 'workspace' | 'account' }): Promise<ClientCipher>;
         /**
          * The same, without ever prompting: `null` when the password would be
-         * needed. For what refreshes on someone else's gesture.
+         * needed. For what refreshes on someone else's gesture. `reread`: this
+         * tab re-reads its keys first, for a cell the cipher at hand did not
+         * open: another member's browser may have sealed it under a key
+         * renewed since, which this tab has not read yet.
          */
-        peekClientCipher(opts?: { scope?: 'workspace' | 'account' }): Promise<ClientCipher | null>;
+        peekClientCipher(opts?: {
+            scope?: 'workspace' | 'account';
+            reread?: boolean;
+        }): Promise<ClientCipher | null>;
     };
 
     // ── Password-based encryption (secrecy) ────────────────────────────────

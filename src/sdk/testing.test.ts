@@ -273,4 +273,10 @@ test('the harness accepts a cell of the browser tier under the current key, and 
     await assert.rejects(ctx.clientTier.assertFresh('plain text'), refused('validation'));
     await assert.rejects(ctx.clientTier.assertFresh(paperCell('x', 2)), refused('conflict'));
     await createTestContext({ clientKid: 2 }).clientTier.assertFresh(paperCell('x', 2));
+
+    assert.deepEqual(await ctx.clientTier.current(), { kid: 1, held: false });
+    assert.deepEqual(
+        await createTestContext({ clientKid: 3, clientKeyHeld: true }).clientTier.current(),
+        { kid: 3, held: true }
+    );
 });

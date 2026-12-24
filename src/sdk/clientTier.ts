@@ -56,6 +56,20 @@ export interface SdkClientTier {
      * command sent from inside it.
      */
     assertFresh(blob: string): Promise<void>;
+    /**
+     * The key this workspace seals new cells under: its number, `null` until a
+     * device has drawn it, and whether the server keeps a copy of it. Not
+     * `held` is as far as the server can tell that a cell is out of its own
+     * reach: a personal workspace whose account turned password-based
+     * encryption on, a shared one whose feature is sealed end to end.
+     *
+     * For a key of your own kept as a cell (`newItemKey`), store `kid` beside
+     * it. The host re-seals the cell under a later key, not what the item key
+     * sealed: a member who left, or the server while it held the key, has seen
+     * that item key. Comparing the two numbers tells you when to draw a new
+     * one.
+     */
+    current(): Promise<{ kid: number | null; held: boolean }>;
 }
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;

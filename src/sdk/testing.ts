@@ -607,6 +607,8 @@ export interface TestContextOverrides<Repo> {
     passwordProtected?: boolean;
     /** The current key of the workspace's browser tier: what `clientTier.assertFresh` accepts. Default 1. */
     clientKid?: number;
+    /** Whether the server keeps a copy of that key: what `clientTier.current` answers with it. Default false. */
+    clientKeyHeld?: boolean;
     /** The caller's role restrictions on items, by item id. Default none. */
     itemRestrictions?: Readonly<Record<string, ItemAccess>>;
     /**
@@ -856,7 +858,12 @@ export function createTestContext<Repo = undefined>(
                     );
                 }
                 return Promise.resolve();
-            }
+            },
+            current: () =>
+                Promise.resolve({
+                    kid: overrides.clientKid ?? 1,
+                    held: overrides.clientKeyHeld ?? false
+                })
         },
         deveye,
         transport: {

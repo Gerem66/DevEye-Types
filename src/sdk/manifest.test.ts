@@ -232,3 +232,20 @@ test('a notifying manifest says when it notifies, and only then', () => {
     );
     rejects({ notifications: { hint: 'Sent when…' } }, 'without notifies');
 });
+
+test('a manifest that seals part of a feature names that part in a few words', () => {
+    const rejects = (patch: Partial<FeatureManifest>, fragment: string) =>
+        assert.throws(() => validateManifest({ ...base, ...patch }), new RegExp(fragment));
+    assert.doesNotThrow(() =>
+        validateManifest({
+            ...base,
+            clientTier: { memberKeys: true, covers: 'les tableaux chiffrés' }
+        })
+    );
+    rejects({ clientTier: { memberKeys: true, covers: '  ' } }, 'clientTier.covers');
+    rejects(
+        { clientTier: { memberKeys: true, covers: 'les tableaux chiffrés.' } },
+        'clientTier.covers'
+    );
+    rejects({ clientTier: { memberKeys: true, covers: 'x'.repeat(61) } }, 'clientTier.covers');
+});
